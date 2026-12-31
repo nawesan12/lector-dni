@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.3.2"
+    "version": "0.4.0"
   },
   "paths": {
     "/salud": {
@@ -468,7 +468,7 @@
           "formato": {
             "type": "string",
             "title": "Formato",
-            "description": "2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío."
+            "description": "2012 (código en el frente), 2009 (código en el dorso), nuevo (sin PDF417: QR en el dorso), desconocido o vacío."
           },
           "verificaciones": {
             "$ref": "#/components/schemas/Verificaciones"

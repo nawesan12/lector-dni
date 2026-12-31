@@ -14,12 +14,17 @@ Swift, Rust y Ruby**. Cualquier otro lenguaje puede generar el suyo desde el [Op
 |---|---|---|---|
 | **Código PDF417** | frente (DNI tarjeta desde 2012) o dorso (2009-2012) | [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | alta: tiene corrección de errores propia |
 | **MRZ** (las 3 líneas con `<<<`) | dorso | Tesseract con un modelo OCR-B | alta: cada campo trae su dígito de control |
-| **Texto impreso** | frente | Tesseract | baja: sólo de respaldo |
+| **Texto impreso** | frente | Tesseract (varias pasadas que votan) | baja sola; en el DNI nuevo confirma la MRZ |
 
 Las fotos pueden llegar en cualquier orden, torcidas, en perspectiva, con fondo y en JPG, PNG, WebP o
 HEIC (iPhone). También sirven **las dos caras en una misma foto** y **PDF escaneados**. El lector busca
 cada tarjeta, la endereza, prueba las cuatro orientaciones y detecta solo qué es frente y qué es dorso.
 El **CUIL** impreso en el dorso se valida con su dígito verificador y tiene que contener el número de DNI.
+
+**DNI nuevo** (el que no trae PDF417 en el frente y tiene un QR en el dorso): se lee la MRZ y el texto
+impreso del frente, y si coinciden número y nacimiento la confianza es alta. También se toman el ejemplar
+del frente y el número de trámite del dorso. `formato` vale `"nuevo"`. El contenido del QR todavía no se
+usa.
 
 ```
 $ lector-dni frente.jpg dorso.heic
@@ -158,11 +163,11 @@ Clientes oficiales de la API, con tipos, el `codigo` de los errores y pruebas en
 |---|---|---|
 | JavaScript / TypeScript | [`clientes/js`](clientes/js) | copiá `clientes/js/src` (sin dependencias) |
 | C# / .NET 8 y .NET Standard 2.0 | [`clientes/dotnet`](clientes/dotnet) | `dotnet add reference clientes/dotnet/LectorDni` |
-| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.3.2` |
+| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.4.0` |
 | Go | [`clientes/go`](clientes/go) | `go get github.com/nawesan12/lector-dni/clientes/go` |
 | PHP 8.1+ | [`clientes/php`](clientes/php) | Composer con el repo como `vcs` |
 | Swift (iOS 15+, macOS, Linux) | [`clientes/swift`](clientes/swift) | Swift Package Manager: `https://github.com/nawesan12/lector-dni` |
-| Rust | [`clientes/rust`](clientes/rust) | `lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.3.2" }` |
+| Rust | [`clientes/rust`](clientes/rust) | `lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.4.0" }` |
 | Python (sólo la API, sin OpenCV) | [`clientes/python`](clientes/python) | `pip install "git+https://github.com/nawesan12/lector-dni#subdirectory=clientes/python"` |
 | Ruby 2.6+ | [`clientes/ruby`](clientes/ruby) | Bundler: `git:` el repo + `glob: "clientes/ruby/*.gemspec"` |
 

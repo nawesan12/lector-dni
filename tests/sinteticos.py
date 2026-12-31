@@ -163,6 +163,81 @@ def dorso(p: Persona, semilla: int = 2) -> np.ndarray:
     return cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)
 
 
+def _fondo_nuevo(semilla: int) -> Image.Image:
+    """Fondo del DNI nuevo: celeste con un sol amarillo y ondas, mucho color detrás del texto."""
+    rnd = np.random.default_rng(semilla)
+    yy, xx = np.mgrid[0:H, 0:W]
+    base = np.zeros((H, W, 3), np.float32)
+    base[..., 0] = 196 + 20 * np.sin(xx / 140.0)          # R
+    base[..., 1] = 226 + 12 * np.sin(yy / 90.0)           # G
+    base[..., 2] = 242                                    # B
+    sol = np.hypot(xx - 900, yy - 520) < 210
+    base[sol] = base[sol] * 0.5 + np.array((250, 214, 140)) * 0.5
+    for k in range(4):
+        onda = np.abs(np.sin(xx / (30 + 9 * k) + np.cos(yy / (55 + 7 * k)) * 2 + rnd.uniform(0, 6))) < 0.05
+        base[onda] = base[onda] * 0.8 + np.array((90, 170, 210)) * 0.2
+    return Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
+
+
+def _fecha_num(f: date) -> str:
+    return f"{f.day:02d}.{f.month:02d}.{f.year}"
+
+
+def frente_nuevo(p: Persona, semilla: int = 5) -> np.ndarray:
+    """El frente del DNI nuevo: sin PDF417, fechas numéricas, campos en columnas."""
+    im = _fondo_nuevo(semilla)
+    d = ImageDraw.Draw(im)
+    chica, media, grande = _fuente(FUENTES, 24), _fuente(FUENTES, 34), _fuente(FUENTES_NEGRITA, 44)
+    azul, tinta = (30, 60, 130), (20, 20, 25)
+    d.text((60, 30), "REPUBLICA ARGENTINA - MERCOSUR", font=chica, fill=tinta)
+    d.text((60, 58), "REGISTRO NACIONAL DE LAS PERSONAS", font=_fuente(FUENTES, 20), fill=tinta)
+    d.text((620, 40), "DOCUMENTO NACIONAL DE IDENTIDAD", font=grande, fill=azul)
+    d.rectangle((60, 220, 470, 760), fill=(190, 205, 220))  # la foto
+    x = 560
+    d.text((x, 150), "Apellido/Surname", font=chica, fill=azul)
+    d.text((x, 178), p.apellido, font=media, fill=tinta)
+    d.text((x, 245), "Nombre/Name", font=chica, fill=azul)
+    d.text((x, 273), p.nombres, font=media, fill=tinta)
+    d.text((x, 345), "Sexo/", font=chica, fill=azul); d.text((x + 110, 345), "Nacionalidad/", font=chica, fill=azul)
+    d.text((x + 520, 345), "Fecha de nacimiento/", font=chica, fill=azul)
+    d.text((x, 373), "Sex", font=chica, fill=azul); d.text((x + 110, 373), "Nationality", font=chica, fill=azul)
+    d.text((x + 520, 373), "Date of birth", font=chica, fill=azul)
+    d.text((x, 410), p.sexo, font=media, fill=tinta); d.text((x + 110, 410), "ARGENTINA", font=media, fill=tinta)
+    d.text((x + 520, 410), _fecha_num(p.nacimiento), font=media, fill=tinta)
+    d.text((x, 470), "Documento/Document", font=chica, fill=azul)
+    d.text((x, 498), f"{int(p.numero):,}".replace(",", "."), font=_fuente(FUENTES_NEGRITA, 54), fill=tinta)
+    d.text((x + 520, 510), f"Ejemplar {p.ejemplar}", font=media, fill=tinta)
+    d.text((x, 590), "Fecha de emision/", font=chica, fill=azul); d.text((x + 360, 590), "Fecha de vencimiento/", font=chica, fill=azul)
+    d.text((x, 618), "Date of issue", font=chica, fill=azul); d.text((x + 360, 618), "Date of expiry", font=chica, fill=azul)
+    d.text((x, 652), _fecha_num(p.emision), font=media, fill=tinta); d.text((x + 360, 652), _fecha_num(p.vencimiento), font=media, fill=tinta)
+    return cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)
+
+
+def dorso_nuevo(p: Persona, semilla: int = 6) -> np.ndarray:
+    """El dorso del DNI nuevo: domicilio, CUIL y trámite arriba, un QR a la derecha y la MRZ abajo."""
+    im = _fondo_nuevo(semilla)
+    d = ImageDraw.Draw(im)
+    chica, media = _fuente(FUENTES, 24), _fuente(FUENTES, 30)
+    tinta = (25, 25, 30)
+    d.text((560, 40), "Domicilio", font=_fuente(FUENTES, 20), fill=tinta)
+    d.text((560, 64), "AV. SIEMPRE VIVA 742", font=chica, fill=tinta)
+    d.text((560, 96), "MAR DEL PLATA - BUENOS AIRES", font=chica, fill=tinta)
+    d.rectangle((0, 470, 1180, 560), fill=(214, 236, 246))
+    d.text((520, 480), "CUIL:", font=chica, fill=tinta)
+    d.text((520, 510), cuil(p), font=media, fill=tinta)
+    d.text((860, 480), "Tramite N°", font=chica, fill=tinta)
+    d.text((860, 510), p.tramite, font=media, fill=tinta)
+    q = zxingcpp.create_barcode("https://ejemplo.invalid/dni-de-prueba", zxingcpp.BarcodeFormat.QRCode)
+    qr = Image.fromarray(np.asarray(zxingcpp.write_barcode_to_image(q, scale=8))).convert("RGB")
+    qr = qr.resize((300, 300), Image.NEAREST)
+    im.paste(qr, (1230, 250))
+    d.rectangle((0, 640, W, H), fill=(226, 240, 250))
+    mono = _fuente(FUENTES_MONO, 70)
+    for i, r in enumerate(renglones_mrz(p)):
+        d.text((55, 665 + i * 105), r, font=mono, fill=(10, 10, 10))
+    return cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)
+
+
 def _fecha_impresa(f: date) -> str:
     return f"{f.day:02d} {MESES[f.month - 1]}/ {MONTHS[f.month - 1]} {f.year}"
 

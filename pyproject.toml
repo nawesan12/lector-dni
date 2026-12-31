@@ -1,6 +1,6 @@
 [project]
 name = "lector-dni"
-version = "0.3.2"
+version = "0.4.0"
 description = "Lee los datos del DNI argentino desde fotos: código PDF417, MRZ con Tesseract y texto impreso."
 readme = "README.md"
 license = "MIT"

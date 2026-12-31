@@ -174,3 +174,23 @@ def test_recortes_derechos(tarjetas):
 def test_sin_recortes_por_defecto(tarjetas):
     f, _ = tarjetas
     assert _leer(s.foto(f, semilla=33)).recortes is None
+
+
+@necesita_ocr
+def test_dni_nuevo_frente_y_dorso():
+    """El DNI nuevo no tiene PDF417: la MRZ del dorso y el texto del frente se confirman entre sí."""
+    r = _leer(s.foto(s.frente_nuevo(P), giro=3, semilla=51), s.foto(s.dorso_nuevo(P), giro=-2, semilla=52))
+    assert r.formato == "nuevo" and r.confianza == "alta", (r.verificaciones, [a.codigo for a in r.avisos])
+    assert r.datos["numero"] == "30123456" and r.datos["nacimiento"] == "1985-05-12"
+    assert r.datos["emision"] == "2016-08-20" and r.datos["ejemplar"] == "A"
+    assert r.datos["cuil"] == s.cuil(P).replace("-", "") and r.datos["tramite"] == P.tramite
+    assert not any(a.codigo == "sin_pdf417" for a in r.avisos)
+    assert [i.lado for i in r.imagenes] == ["frente", "dorso"]
+
+
+@necesita_ocr
+def test_dni_nuevo_solo_frente_no_confunde_las_fechas():
+    r = _leer(s.foto(s.frente_nuevo(P), semilla=53))
+    assert r.formato == "nuevo" and r.confianza == "baja"  # sólo texto impreso
+    assert r.datos["nacimiento"] == "1985-05-12" and r.datos["vencimiento"] == "2031-08-20"
+    assert r.datos["emision"] == "2016-08-20"

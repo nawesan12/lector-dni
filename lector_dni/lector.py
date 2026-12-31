@@ -16,6 +16,7 @@ Nada se guarda: las fotos se procesan en memoria.
 from __future__ import annotations
 
 import os
+import re
 import time
 import unicodedata
 from dataclasses import asdict, dataclass, field
@@ -258,34 +259,89 @@ def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy:
 
 
 def leer_franja_cuil(tarjeta: np.ndarray, encontrada: bool) -> list[str]:
-    """El CUIL va impreso arriba de la MRZ: en el DNI tarjeta, entre el 50 y el 72 % de la altura del dorso;
-    en otros diseños, más arriba. Se lee una franja amplia (28 a 72 %): la búsqueda exige el número de DNI
-    y el dígito verificador, así que el resto del texto no confunde."""
+    """El CUIL (y en el DNI nuevo, el trámite) van impresos arriba de la MRZ: en el DNI de 2012, entre el
+    50 y el 72 % de la altura del dorso; en otros diseños, más arriba. La búsqueda exige el número de DNI y
+    el dígito verificador, así que el resto del texto de la franja no confunde."""
     textos = []
     for grados in ((0, 180) if encontrada else (0,)):
         t = imagen.rotar(tarjeta, grados)
         h = t.shape[0]
-        franja = imagen.binarizar_texto(imagen.escalar(imagen.gris(t[round(h * 0.28):round(h * 0.72)]), 1800))
-        texto = tesseract.leer(franja, psm=6, letras="CUILT0123456789-: ")
-        textos.append(texto)
-        if "CU" in texto.upper():
+        ancha = imagen.escalar(imagen.gris(t[round(h * 0.28):round(h * 0.72)]), 1800)
+        angosta = imagen.escalar(imagen.gris(t[round(h * 0.40):round(h * 0.63)]), 1800)
+        # Binarizada para el DNI de 2012; en gris para el nuevo, con fondo de colores, en una franja más
+        # angosta (CUIL y trámite) y con dos segmentaciones distintas para votar el trámite.
+        for franja, psm in ((imagen.binarizar_texto(ancha), 6), (angosta, 6), (angosta, 11)):
+            textos.append(tesseract.leer(franja, psm=psm))
+        if any("CU" in x.upper() for x in textos[-3:]):
             break
     return textos
+
+
+def buscar_tramite(textos: list[str], numero: str = "") -> str:
+    """El número de trámite impreso en el dorso del DNI nuevo: 11 dígitos seguidos, sin guiones (el CUIL
+    va con guiones; y si el OCR se los come, se descarta porque contiene el número de DNI). Se vota entre
+    las lecturas."""
+    if not any(re.search(r"TR\w?MITE", t.upper()) for t in textos):
+        return ""
+    n8 = numero.zfill(8) if numero else ""
+    votos = []
+    for t in textos:
+        for m in re.finditer(r"(?<![\d-])(\d{11})(?![\d-])", t):
+            v = m.group(1)
+            if not (n8 and v[2:10] == n8):
+                votos.append(v)
+    return max(votos, key=lambda v: (votos.count(v), -votos.index(v))) if votos else ""
+
+
+def tiene_qr(tarjeta: np.ndarray) -> bool:
+    try:
+        return bool(zxingcpp.read_barcodes(tarjeta, formats=zxingcpp.BarcodeFormat.QRCode, try_rotate=True))
+    except Exception:  # pragma: no cover
+        return False
 
 
 # ---------------------------------------------------------------- texto del frente
 
 
+# Pasadas del texto del frente: en gris (el DNI nuevo, con fondo de colores) y binarizada (el de 2012, con
+# guilloches que el gris no limpia). Cada una se equivoca en lugares distintos: se vota campo por campo.
+PASADAS_FRENTE = (("gris", 11), ("gris", 6), ("bin", 11))
+CAMPOS_FRENTE = ("numero", "apellido", "nombres", "sexo", "nacimiento", "emision", "vencimiento", "tramite", "ejemplar")
+
+
+def _votar(lecturas: list[frente_mod.TextoFrente]) -> frente_mod.TextoFrente:
+    out = frente_mod.TextoFrente(claves=max(x.claves for x in lecturas), nuevo=any(x.nuevo for x in lecturas))
+    for campo in CAMPOS_FRENTE:
+        valores = [getattr(x, campo) for x in lecturas if getattr(x, campo)]
+        if valores:
+            setattr(out, campo, max(valores, key=lambda v: (valores.count(v), -valores.index(v))))
+    return out
+
+
 def leer_frente(tarjeta: np.ndarray, encontrada: bool, hoy: date,
                 reloj: _Reloj = _SIN_RELOJ) -> frente_mod.TextoFrente | None:
     lang = tesseract.idioma("spa+eng", "spa", "eng")
+
+    def pasada(t, modo, psm):
+        base = imagen.escalar(t, 2000)
+        prep = imagen.gris(base) if modo == "gris" else imagen.binarizar_texto(base)
+        return frente_mod.parsear(tesseract.leer(prep, lang=lang, psm=psm), hoy)
+
     mejor = None
     for grados in ((0, 180) if encontrada else (0, 180, 90, 270)):
         if not reloj.queda():
             break
         t = imagen.rotar(tarjeta, grados)
-        texto = tesseract.leer(imagen.binarizar_texto(imagen.escalar(t, 2000)), lang=lang, psm=11)
-        f = frente_mod.parsear(texto, hoy)
+        lecturas = [pasada(t, *PASADAS_FRENTE[0])]
+        if lecturas[0].claves < 2:  # no es el frente, o está dado vuelta
+            lecturas.append(pasada(t, *PASADAS_FRENTE[2]))
+            if max(x.claves for x in lecturas) < 2:
+                continue
+        for modo, psm in PASADAS_FRENTE[1:]:
+            if (modo, psm) == PASADAS_FRENTE[2] and len(lecturas) > 1 or not reloj.queda():
+                continue
+            lecturas.append(pasada(t, modo, psm))
+        f = _votar(lecturas)
         if mejor is None or f.claves > mejor.claves:
             mejor = f
         if mejor.claves >= 5:
@@ -346,13 +402,18 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
         info.nitidez = round(min(imagen.nitidez(u.tarjeta) for u in propias), 1)
         info.reflejo = round(max(imagen.brillo(u.tarjeta)[1] for u in propias), 4)
 
-    # 1. PDF417 en todas (es rápido).
+    # 1. PDF417 en todas (es rápido). Donde no hay, un QR delata el dorso del DNI nuevo.
     codigo = None
+    qr = False
     for u in unidades:
         c = leer_pdf417(u.img, u.tarjeta)
         if c:
             u.hallar("pdf417", "frente" if c.formato == "2012" else "dorso")
             codigo = codigo or c
+        elif tiene_qr(u.tarjeta):
+            qr = True
+            if u.lado == "desconocido":
+                u.lado = "dorso"
 
     hay_ocr = tesseract.disponible()
     if not hay_ocr:
@@ -374,9 +435,10 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
             if lectura_mrz and lectura_mrz.valido:
                 break
 
-    # 3. Texto del frente: sólo si faltan datos (o se pide todo).
+    # 3. Texto del frente: cuando no hay PDF417 (el DNI nuevo no tiene: es la segunda fuente que confirma
+    # la MRZ), o si se pide todo.
     texto = None
-    falta = codigo is None and not (lectura_mrz and lectura_mrz.valido)
+    falta = codigo is None
     if hay_ocr and (falta or exhaustivo):
         for u in unidades:
             if u.lado == "dorso" and not exhaustivo:
@@ -393,10 +455,17 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
 
     # 4. CUIL: si la MRZ no lo trajo de paso, una pasada sólo de la franja de arriba de la MRZ.
     numero = (codigo.numero if codigo else "") or (lectura_mrz.numero if lectura_mrz and lectura_mrz.controles.get("numero") else "")
-    if hay_ocr and dorso is not None and numero and not cuil_mod.buscar(lectura_mrz.textos, numero) and reloj.queda():
+    sin_cuil = numero and not cuil_mod.buscar(lectura_mrz.textos, numero) if lectura_mrz else False
+    # El trámite va en el dorso sólo en el DNI nuevo (el del QR); en el de 2012 está en el frente.
+    sin_tramite = codigo is None and qr and not buscar_tramite(lectura_mrz.textos if lectura_mrz else [], numero)
+    if hay_ocr and dorso is not None and (sin_cuil or sin_tramite) and reloj.queda():
         lectura_mrz.textos += leer_franja_cuil(dorso.tarjeta, dorso.encontrada)
 
     _combinar(out, codigo, lectura_mrz, texto, hoy)
+    if codigo is None and (qr or (texto is not None and texto.nuevo)):
+        # DNI nuevo: no tiene PDF417, así que no se avisa que falta.
+        out.formato = "nuevo"
+        out.avisos = [a for a in out.avisos if a.codigo != "sin_pdf417"]
     if recortes:
         out.recortes = _recortes(unidades, dorso, lectura_mrz)
     if codigo is None and unidades and all(u.lado == "dorso" for u in unidades):
@@ -500,6 +569,11 @@ def _combinar(out: Lectura, codigo, m, texto, hoy: date) -> None:
     if cuil:
         out.datos["cuil"] = cuil
         out.fuentes["cuil"] = "ocr"
+    if not out.datos.get("tramite") and m:
+        tramite = buscar_tramite(m.textos, numero_fuerte or "")
+        if tramite:
+            out.datos["tramite"] = tramite
+            out.fuentes["tramite"] = "ocr"
 
     # Cruces entre fuentes.
     conflicto = False

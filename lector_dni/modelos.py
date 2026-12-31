@@ -77,7 +77,7 @@ class Lectura(BaseModel):
     fuentes: dict[str, Fuente] = Field(description="De dónde salió cada dato.")
     edad: int | None
     vencido: bool | None
-    formato: str = Field(description="2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío.")
+    formato: str = Field(description="2012 (código en el frente), 2009 (código en el dorso), nuevo (sin PDF417: QR en el dorso), desconocido o vacío.")
     verificaciones: Verificaciones
     imagenes: list[Imagen]
     avisos: list[Aviso]

@@ -4,7 +4,7 @@ Cliente async de la API del [lector de DNI argentino](https://github.com/nawesan
 
 ```toml
 [dependencies]
-lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.3.2" }
+lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.4.0" }
 ```
 
 ```rust

@@ -3,6 +3,16 @@
 El formato de la respuesta sólo suma campos entre versiones: lo que ya existe no cambia de nombre ni
 de tipo. Los clientes ignoran los campos que no conocen.
 
+## 0.4.0
+
+- **DNI nuevo** (sin PDF417 en el frente, con QR en el dorso): el texto del frente se lee en varias pasadas
+  que votan campo por campo (en gris, para su fondo de colores, y binarizada) y confirma la MRZ, así que frente y
+  dorso dan confianza alta. `formato: "nuevo"`, sin el aviso `sin_pdf417`. Se leen el ejemplar del frente y el
+  número de trámite del dorso.
+- La fecha de nacimiento del frente sale de su etiqueta, y una fecha que comparte día y mes con el vencimiento
+  se toma como emisión: antes, si el OCR no leía el nacimiento, podía ponerse la emisión en su lugar.
+- CUIL: la franja del dorso se lee también en gris.
+
 ## 0.3.2
 
 - CUIL: se busca en una franja más amplia del dorso, para tarjetas con el CUIL más arriba de lo habitual.
