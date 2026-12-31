@@ -28,7 +28,7 @@ build-backend = "setuptools.build_meta"
 packages = ["lector_dni"]
 
 [tool.setuptools.package-data]
-lector_dni = ["web/*.html"]
+lector_dni = ["web/*.html", "tessdata/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

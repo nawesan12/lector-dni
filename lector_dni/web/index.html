@@ -27,14 +27,14 @@
   body { margin: 0; background: var(--fondo); color: var(--tinta); line-height: 1.45; }
   main { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
   header h1 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 6px; text-wrap: balance; }
-  header p { margin: 0; color: var(--suave); max-width: 60ch; text-wrap: pretty; }
-  .privado { display: inline-flex; gap: 6px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--suave); }
+  header p { text-wrap: pretty; margin: 0; color: var(--suave); max-width: 60ch; text-wrap: pretty; }
+  .privado { text-wrap: balance; display: inline-flex; gap: 6px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--suave); }
   .privado svg { flex: none; }
 
   .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 28px 0 16px; }
   .lado {
     position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center;
-    aspect-ratio: 85.6 / 54; border: 1.5px dashed var(--linea); border-radius: var(--radio);
+    aspect-ratio: 85.6 / 54; border: 1.5px dashed color-mix(in srgb, var(--suave) 45%, transparent); border-radius: var(--radio);
     background: var(--hoja); cursor: pointer; overflow: hidden; text-align: center; padding: 12px;
     transition: border-color .15s, background .15s;
   }
@@ -114,6 +114,8 @@
     header h1 { font-size: 22px; }
     .lados { grid-template-columns: 1fr; }
     .numero { font-size: 26px; }
+    dl { grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+    .tarjeta { padding: 16px; }
     button.leer { flex: 1 1 100%; }
   }
 </style>
@@ -125,7 +127,7 @@
     <p>Subí o sacale una foto al frente y al dorso. Se leen el código PDF417, la zona de abajo del dorso (MRZ) y, si hace falta, el texto impreso.</p>
     <div class="privado">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-      Las fotos se procesan en este equipo y no se guardan.
+      Se procesan en tu equipo y no se guardan.
     </div>
   </header>
 
@@ -339,6 +341,14 @@ function mostrar(l) {
     div.children[3].textContent = i.hallazgos.length ? 'Leído: ' + i.hallazgos.join(', ') : 'Nada leído';
     fs.append(div);
   }
+
+  // Las fotos se mandan en orden (frente y después dorso): cada etiqueta muestra el lado detectado.
+  const llenos = ['frente', 'dorso'].filter((x) => fotos[x]);
+  llenos.forEach((lado, i) => {
+    const det = l.imagenes[i]?.lado;
+    const et = form.querySelector(`.lado[data-lado="${lado}"] .etiqueta`);
+    if (et && det && det !== 'desconocido' && det !== lado) et.textContent = det === 'frente' ? 'Es el frente' : 'Es el dorso';
+  });
 
   $('#r-json').textContent = JSON.stringify(l, null, 2);
   $('#resultado').classList.add('visible');

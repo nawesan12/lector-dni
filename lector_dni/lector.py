@@ -297,6 +297,10 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
                     texto = t
 
     _combinar(out, codigo, lectura_mrz, texto, hoy)
+    if codigo is None and cargadas and all(i.lado == "dorso" for i, *_ in cargadas):
+        for a in out.avisos:
+            if a.codigo == "sin_pdf417":
+                a.mensaje = "Falta el frente: ahí está el código de barras, que confirma los datos."
     for info, *_ in cargadas:
         if info.nitidez < 60:
             out.avisar("foto_movida", "Una de las fotos está movida o fuera de foco.")
