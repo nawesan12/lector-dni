@@ -4,9 +4,11 @@ Lee los datos del **DNI argentino** a partir de fotos del frente y el dorso: nú
 sexo, nacimiento, emisión, vencimiento, trámite, ejemplar y CUIL. Cruza tres fuentes y te dice cuánto
 confiar en la lectura.
 
-Se usa como **API HTTP** (Docker), **ejecutable portable**, **librería de Python** o **CLI**, y tiene
-clientes oficiales para **JavaScript/TypeScript, C#/.NET, Java/Kotlin, Go y PHP**. Cualquier otro
-lenguaje puede generar el suyo desde el [OpenAPI](esquema/openapi.json).
+Se usa como **API HTTP** (Docker), **ejecutable portable**, **librería de Python**, **CLI** o **servidor
+MCP**, y tiene clientes oficiales para **JavaScript/TypeScript, Python, Go, PHP, C#/.NET, Java/Kotlin,
+Swift, Rust y Ruby**. Cualquier otro lenguaje puede generar el suyo desde el [OpenAPI](esquema/openapi.json).
+
+**Documentación:** https://nawesan12.github.io/lector-dni/
 
 | Fuente | Dónde está | Cómo se lee | Qué tan confiable |
 |---|---|---|---|

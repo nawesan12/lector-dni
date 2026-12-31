@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lector-dni · Leé el DNI argentino desde fotos</title>
+<meta name="description" content="Lee el DNI argentino desde fotos del frente y el dorso: código PDF417, MRZ y texto impreso, cruzados entre sí. Libre, en tu servidor, con clientes en nueve lenguajes.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="lector-dni">
+<meta property="og:description" content="Lee el DNI argentino desde fotos. Libre y en tu servidor.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='7' width='28' height='18' rx='3' fill='%231f4fd1'/%3E%3Crect x='6' y='18' width='20' height='2' rx='1' fill='white'/%3E%3Crect x='6' y='12' width='8' height='2' rx='1' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --fondo: #f6f5f1; --hoja: #ffffff; --tinta: #1b1d22; --suave: #5d6270; --linea: #e2e0d8;
+    --acento: #1f4fd1; --acento-f: #e8eefc; --codigo: #f0efea;
+    --alta: #13795b; --media: #9a6700; --baja: #b42318; --nula: #5d6270;
+    --alta-f: #e3f4ec; --media-f: #fbf0d9; --baja-f: #fde8e6; --nula-f: #eceae4;
+    --radio: 12px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #111317; --hoja: #1a1d23; --tinta: #eceef2; --suave: #9aa0ad; --linea: #2b2f38;
+      --acento: #7aa2ff; --acento-f: #1b2540; --codigo: #15181d;
+      --alta: #5fd3a5; --media: #f0c060; --baja: #ff8a80; --nula: #9aa0ad;
+      --alta-f: #12302a; --media-f: #33290f; --baja-f: #3a1a18; --nula-f: #23262d;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--fondo); color: var(--tinta); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--acento); text-underline-offset: 3px; }
+  code, pre { font-family: var(--mono); font-size: .875em; }
+  :not(pre) > code { background: var(--codigo); border: 1px solid var(--linea); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  p, li { text-wrap: pretty; }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
+
+  /* Barra de arriba */
+  .barra { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--fondo) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--linea); }
+  .barra-in { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 20px; height: 56px; }
+  .marca { font-weight: 700; color: var(--tinta); text-decoration: none; display: flex; align-items: center; gap: 8px; flex: none; }
+  .marca svg { flex: none; }
+  .barra nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-left: auto; }
+  .barra nav::-webkit-scrollbar { display: none; }
+  .barra nav a { color: var(--suave); text-decoration: none; font-size: 14px; padding: 8px 10px; border-radius: 8px; white-space: nowrap; }
+  .barra nav a:hover, .barra nav a[aria-current="true"] { color: var(--tinta); background: var(--hoja); }
+  @media (max-width: 760px) {
+    .barra-in { flex-wrap: wrap; height: auto; padding: 10px 16px 6px; gap: 4px; }
+    .barra nav { margin: 0 -16px; padding: 0 12px 4px; width: calc(100% + 32px); }
+  }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 0 20px 80px; }
+  section { padding-top: 56px; }
+  .angosto { max-width: 760px; }
+  h2 { font-size: 28px; margin: 0 0 12px; letter-spacing: -.01em; }
+  h3 { font-size: 18px; margin: 32px 0 8px; }
+  .bajada { color: var(--suave); margin: 0 0 24px; font-size: 17px; max-width: 62ch; }
+
+  /* Portada */
+  .portada { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: center; padding: 72px 0 24px; }
+  .portada h1 { font-size: clamp(36px, 5.4vw, 56px); margin: 0 0 16px; letter-spacing: -.025em; }
+  .portada p.lema { font-size: 19px; color: var(--suave); margin: 0 0 28px; max-width: 34ch; text-wrap: balance; }
+  .botones { display: flex; flex-wrap: wrap; gap: 10px; }
+  .boton { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 15px; }
+  .boton.lleno { background: var(--acento); color: var(--hoja); }
+  .boton.borde { border: 1px solid var(--linea); color: var(--tinta); background: var(--hoja); }
+  @media (prefers-color-scheme: dark) { .boton.lleno { color: #0d1320; } }
+
+  /* La tarjeta con la MRZ */
+  .tarjeta { background: var(--hoja); border: 1px solid var(--linea); border-radius: 18px; padding: 22px; box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 20px 40px -20px rgb(0 0 0 / .18); aspect-ratio: 85.6 / 54; display: flex; flex-direction: column; justify-content: flex-end; position: relative; overflow: hidden; }
+  .tarjeta::before { content: ""; position: absolute; inset: 0 0 46% 0;
+    background: repeating-radial-gradient(circle at 18% 30%, transparent 0 9px, color-mix(in srgb, var(--acento) 9%, transparent) 9px 10px); }
+  .tarjeta .rotulo { position: absolute; top: 18px; left: 22px; right: 22px; display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+  .mrz { position: relative; background: none; border: 0; padding: 0; overflow: visible; border-radius: 0; font-family: var(--mono); font-size: clamp(10px, 3.7vw, 15px); line-height: 1.55; letter-spacing: .06em; white-space: pre; color: var(--tinta); margin: 0; }
+  .mrz b { color: var(--acento); font-weight: 700; background: var(--acento-f); border-radius: 3px; }
+  .pie-tarjeta { font-size: 13px; color: var(--suave); margin: 12px 2px 0; text-wrap: balance; }
+  @media (max-width: 860px) { .portada { grid-template-columns: 1fr; gap: 32px; padding-top: 40px; } }
+
+  /* Fuentes */
+  .tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .caja { background: var(--hoja); border: 1px solid var(--linea); border-radius: var(--radio); padding: 18px; }
+  .caja h3 { margin: 0 0 6px; font-size: 16px; }
+  .caja p { margin: 0; color: var(--suave); font-size: 15px; }
+  .caja .donde { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin-bottom: 10px; display: block; }
+  @media (max-width: 760px) { .tres { grid-template-columns: 1fr; } }
+
+  /* Código */
+  .bloque { position: relative; margin: 12px 0 20px; }
+  pre { margin: 0; background: var(--codigo); border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px 18px; overflow-x: auto; line-height: 1.55; tab-size: 2; }
+  .copiar { position: absolute; top: 8px; right: 8px; font: 600 12px/1 system-ui, sans-serif; color: var(--suave); background: var(--hoja); border: 1px solid var(--linea); border-radius: 7px; padding: 7px 9px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+  .bloque:hover .copiar, .copiar:focus-visible { opacity: 1; }
+  @media (hover: none) { .copiar { opacity: 1; } }
+  .c { color: var(--suave); }
+
+  /* Tablas */
+  .tabla { overflow-x: auto; margin: 12px 0 20px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--hoja); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); font-weight: 600; background: color-mix(in srgb, var(--fondo) 60%, var(--hoja)); }
+  .sello { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .s-alta { color: var(--alta); background: var(--alta-f); } .s-media { color: var(--media); background: var(--media-f); }
+  .s-baja { color: var(--baja); background: var(--baja-f); } .s-nula { color: var(--nula); background: var(--nula-f); }
+
+  /* Pestañas de lenguajes */
+  .pestanas { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linea); margin-top: 8px; }
+  .pestanas::-webkit-scrollbar { display: none; }
+  .pestanas button { font: 500 14px/1 system-ui, sans-serif; color: var(--suave); background: none; border: 0; border-bottom: 2px solid transparent; padding: 12px 12px 11px; cursor: pointer; white-space: nowrap; min-height: 44px; }
+  .pestanas button[aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--acento); }
+  .pestanas button:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; border-radius: 6px; }
+  .panel { padding-top: 8px; }
+  .panel[hidden] { display: none; }
+  .panel p { margin: 14px 0 0; color: var(--suave); font-size: 15px; }
+
+  .nota { border-left: 3px solid var(--acento); background: var(--acento-f); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 16px 0; font-size: 15px; }
+  ul.lista { padding-left: 20px; } ul.lista li { margin: 6px 0; }
+
+  footer { border-top: 1px solid var(--linea); margin-top: 72px; padding: 28px 20px 40px; text-align: center; color: var(--suave); font-size: 14px; }
+  footer p { margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<header class="barra">
+  <div class="barra-in">
+    <a class="marca" href="#">
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="3" fill="var(--acento)"/><rect x="6" y="18" width="20" height="2" rx="1" fill="var(--hoja)"/><rect x="6" y="12" width="8" height="2" rx="1" fill="var(--hoja)"/></svg>
+      lector-dni
+    </a>
+    <nav aria-label="Secciones">
+      <a href="#empezar">Empezar</a>
+      <a href="#respuesta">Respuesta</a>
+      <a href="#api">API</a>
+      <a href="#clientes">Clientes</a>
+      <a href="#otras">CLI y MCP</a>
+      <a href="#privacidad">Privacidad</a>
+      <a href="https://github.com/nawesan12/lector-dni">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="portada">
+    <div>
+      <h1>Leé el DNI argentino desde dos fotos</h1>
+      <p class="lema">Código PDF417, MRZ y texto impreso, cruzados entre sí. Libre y en tu servidor, sin servicios externos.</p>
+      <div class="botones">
+        <a class="boton lleno" href="#empezar">Empezar</a>
+        <a class="boton borde" href="https://github.com/nawesan12/lector-dni">Ver en GitHub</a>
+      </div>
+    </div>
+    <figure style="margin:0">
+      <div class="tarjeta" role="img" aria-label="Dorso de un DNI de ejemplo con la zona MRZ; los dígitos de control están resaltados">
+        <div class="rotulo"><span>Dorso · MRZ</span><span>Datos inventados</span></div>
+<pre class="mrz">IDARG30123456<b>2</b>&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;
+850512<b>1</b>F310820<b>6</b>ARG&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<b>6</b>
+GOMEZ&lt;&lt;MARIA&lt;LAURA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</pre>
+      </div>
+      <figcaption class="pie-tarjeta">Cada campo de la MRZ trae su dígito de control (resaltado). Si uno no cierra, el lector no adivina: sólo acepta una corrección que confirme otra fuente.</figcaption>
+    </figure>
+  </div>
+
+  <section aria-labelledby="t-fuentes" style="padding-top:40px">
+    <h2 id="t-fuentes" class="visualmente-oculto" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Tres fuentes</h2>
+    <div class="tres">
+      <div class="caja"><span class="donde">Frente</span><h3>Código PDF417</h3><p>Trae casi todos los datos y tiene corrección de errores propia. Lo lee zxing-cpp.</p></div>
+      <div class="caja"><span class="donde">Dorso</span><h3>MRZ</h3><p>Las tres líneas con <code>&lt;&lt;&lt;</code>. Tesseract con un modelo OCR-B; cada campo se verifica.</p></div>
+      <div class="caja"><span class="donde">Frente</span><h3>Texto impreso</h3><p>Respaldo cuando falta el código. Sirve para precargar datos, no para confiar en ellos.</p></div>
+    </div>
+  </section>
+
+  <section id="empezar" class="angosto" aria-labelledby="t-empezar">
+    <h2 id="t-empezar">Empezar en un minuto</h2>
+    <p class="bajada">La imagen de Docker trae todo: el lector, Tesseract, la API y una mini web para probarlo desde el navegador o el celular.</p>
+    <div class="bloque"><pre><code>docker run --rm -p 8080:8080 ghcr.io/nawesan12/lector-dni</code></pre></div>
+    <p>Abrí <a href="http://localhost:8080">localhost:8080</a> para la mini web, o mandá las fotos:</p>
+    <div class="bloque"><pre><code>curl -F frente=@frente.jpg -F dorso=@dorso.jpg http://localhost:8080/v1/leer</code></pre></div>
+    <p>Las fotos pueden llegar en cualquier orden, torcidas, con fondo, en JPG, PNG, WebP o HEIC. También sirven las dos caras en una misma foto y los PDF escaneados. Alcanza con una sola cara, con menos confianza.</p>
+    <p>Sin Docker: <a href="https://github.com/nawesan12/lector-dni/releases/latest">ejecutables</a> para Linux, macOS y Windows, o <a href="#otras">la librería de Python</a>.</p>
+  </section>
+
+  <section id="respuesta" class="angosto" aria-labelledby="t-respuesta">
+    <h2 id="t-respuesta">Qué devuelve</h2>
+    <p class="bajada">Siempre el mismo JSON, desde la API, la CLI o cualquier cliente. Lo que no se pudo leer va como cadena vacía.</p>
+    <div class="bloque"><pre><code>{
+  "ok": true,
+  "confianza": "alta",
+  "datos": {
+    "numero": "30123456", "apellido": "GOMEZ", "nombres": "MARIA LAURA", "sexo": "F",
+    "nacimiento": "1985-05-12", "emision": "2016-08-20", "vencimiento": "2031-08-20",
+    "tramite": "00412345678", "ejemplar": "A", "nacionalidad": "ARG", "cuil": "27301234568"
+  },
+  "fuentes": { "numero": "pdf417", "vencimiento": "mrz", "cuil": "ocr" },
+  "edad": 41,
+  "vencido": false,
+  "verificaciones": { "pdf417": true, "mrz": true, "cuil": true, "coinciden": { "numero": true } },
+  "avisos": [],
+  "ms": 2400
+}</code></pre></div>
+    <h3>Cuánto confiar</h3>
+    <div class="tabla"><table>
+      <thead><tr><th>Confianza</th><th>Qué significa</th><th><code>ok</code></th></tr></thead>
+      <tbody>
+        <tr><td><span class="sello s-alta">alta</span></td><td>Dos fuentes independientes dicen lo mismo (el código del frente y la MRZ del dorso).</td><td>sí</td></tr>
+        <tr><td><span class="sello s-media">media</span></td><td>Una fuente con verificación propia. Sumá la otra cara para confirmarla.</td><td>sí</td></tr>
+        <tr><td><span class="sello s-baja">baja</span></td><td>Sólo texto impreso, o las fuentes se contradicen (aviso <code>fuentes_no_coinciden</code>).</td><td>no</td></tr>
+        <tr><td><span class="sello s-nula">nula</span></td><td>No se encontró un DNI en las fotos.</td><td>no</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Avisos</h3>
+    <p>Cada aviso trae un <code>codigo</code> estable y un <code>mensaje</code> en castellano para mostrar: <code>sin_pdf417</code>, <code>sin_mrz</code>, <code>fuentes_no_coinciden</code>, <code>nombres_sin_verificar</code>, <code>dni_vencido</code>, <code>foto_movida</code>, <code>reflejo</code>, <code>tiempo_agotado</code>, <code>imagen_invalida</code> y <code>sin_tesseract</code>.</p>
+    <p>El esquema completo está en <a href="https://github.com/nawesan12/lector-dni/blob/main/esquema/lectura.schema.json"><code>lectura.schema.json</code></a>.</p>
+  </section>
+
+  <section id="api" class="angosto" aria-labelledby="t-api">
+    <h2 id="t-api">API</h2>
+    <p class="bajada"><code>POST /v1/leer</code> con las fotos en multipart (campos <code>frente</code>, <code>dorso</code> o <code>fotos</code>) o en JSON con base64. Hasta 4 archivos.</p>
+    <div class="bloque"><pre><code>curl -H 'Content-Type: application/json' \
+  -d "{\"frente\": \"$(base64 &lt; frente.jpg)\", \"dorso\": \"$(base64 &lt; dorso.jpg)\"}" \
+  http://localhost:8080/v1/leer</code></pre></div>
+
+    <h3>Opciones</h3>
+    <div class="tabla"><table>
+      <thead><tr><th>Opción</th><th>Qué hace</th></tr></thead>
+      <tbody>
+        <tr><td><code>?exhaustivo=1</code></td><td>Lee también el texto impreso del frente para cruzarlo con el código. Más lento.</td></tr>
+        <tr><td><code>?recortes=1</code></td><td>Devuelve la tarjeta enderezada de cada lado y la cara de la persona (JPEG en data URL), para guardar una imagen limpia o compararla con una selfie.</td></tr>
+      </tbody>
+    </table></div>
+    <p>En el JSON van como campos: <code>"exhaustivo": true</code>, <code>"recortes": true</code>.</p>
+
+    <h3>Errores</h3>
+    <p>Siempre <code>{"codigo", "mensaje", "detail"}</code>. El código no cambia entre versiones; el mensaje es para mostrar.</p>
+    <div class="tabla"><table>
+      <thead><tr><th>HTTP</th><th><code>codigo</code></th></tr></thead>
+      <tbody>
+        <tr><td>400</td><td><code>sin_fotos</code>, <code>demasiadas_fotos</code>, <code>base64_invalido</code>, <code>pedido_invalido</code></td></tr>
+        <tr><td>401</td><td><code>token_invalido</code></td></tr>
+        <tr><td>413</td><td><code>foto_muy_pesada</code></td></tr>
+        <tr><td>415</td><td><code>formato_no_soportado</code></td></tr>
+        <tr><td>503</td><td><code>ocupado</code>: todas las lecturas en curso; reintentá</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Configuración</h3>
+    <div class="tabla"><table>
+      <thead><tr><th>Variable</th><th>Para qué</th><th>Por defecto</th></tr></thead>
+      <tbody>
+        <tr><td><code>LECTOR_DNI_TOKEN</code></td><td>Exige <code>Authorization: Bearer …</code></td><td>sin token</td></tr>
+        <tr><td><code>LECTOR_DNI_CORS</code></td><td>Orígenes que pueden llamarla desde el navegador</td><td>ninguno</td></tr>
+        <tr><td><code>LECTOR_DNI_CONCURRENCIA</code></td><td>Lecturas a la vez</td><td>2</td></tr>
+        <tr><td><code>LECTOR_DNI_MAX_MB</code></td><td>Tamaño máximo por archivo</td><td>10</td></tr>
+        <tr><td><code>LECTOR_DNI_PRESUPUESTO</code></td><td>Segundos máximos de OCR por lectura</td><td>12</td></tr>
+        <tr><td><code>LECTOR_DNI_SIN_WEB</code></td><td><code>1</code> apaga la mini web</td><td>prendida</td></tr>
+      </tbody>
+    </table></div>
+    <p>La referencia interactiva está en <code>/docs</code> del propio servidor, y el OpenAPI en <a href="https://github.com/nawesan12/lector-dni/blob/main/esquema/openapi.json"><code>openapi.json</code></a>: con él se genera un cliente para cualquier otro lenguaje.</p>
+  </section>
+
+  <section id="clientes" class="angosto" aria-labelledby="t-clientes">
+    <h2 id="t-clientes">Clientes</h2>
+    <p class="bajada">Nueve lenguajes, con tipos, el código de los errores y pruebas en cada cambio. Todos hablan con la API.</p>
+
+    <div class="pestanas" role="tablist" aria-label="Lenguaje">
+      <button role="tab" id="p-js" aria-controls="l-js" aria-selected="true">JS / TS</button>
+      <button role="tab" id="p-py" aria-controls="l-py" aria-selected="false" tabindex="-1">Python</button>
+      <button role="tab" id="p-go" aria-controls="l-go" aria-selected="false" tabindex="-1">Go</button>
+      <button role="tab" id="p-php" aria-controls="l-php" aria-selected="false" tabindex="-1">PHP</button>
+      <button role="tab" id="p-cs" aria-controls="l-cs" aria-selected="false" tabindex="-1">C#</button>
+      <button role="tab" id="p-java" aria-controls="l-java" aria-selected="false" tabindex="-1">Java / Kotlin</button>
+      <button role="tab" id="p-swift" aria-controls="l-swift" aria-selected="false" tabindex="-1">Swift</button>
+      <button role="tab" id="p-rust" aria-controls="l-rust" aria-selected="false" tabindex="-1">Rust</button>
+      <button role="tab" id="p-rb" aria-controls="l-rb" aria-selected="false" tabindex="-1">Ruby</button>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-js" aria-labelledby="p-js">
+      <p>Navegador, Node 18+, Bun y Deno. Sin dependencias: copiá <code>clientes/js/src</code> a tu proyecto.</p>
+      <div class="bloque"><pre><code>import { crearLector } from './lector-dni/index.js';
+
+const lector = crearLector({ url: 'https://lector.tuapp.com', token });
+const l = await lector.leer({ frente: archivoFrente, dorso: archivoDorso }); <span class="c">// File, Blob, Buffer…</span>
+if (l.ok) console.log(l.datos.numero, l.datos.cuil);</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-py" aria-labelledby="p-py" hidden>
+      <p>Cliente liviano, sólo con la biblioteca estándar (Python 3.9+).</p>
+      <div class="bloque"><pre><code>pip install "git+https://github.com/nawesan12/lector-dni#subdirectory=clientes/python"</code></pre></div>
+      <div class="bloque"><pre><code>from lector_dni_cliente import Lector
+
+l = Lector("https://lector.tuapp.com", token=token).leer(frente="frente.jpg", dorso="dorso.jpg")
+if l.ok:
+    print(l.datos.numero, l.datos.nacimiento)</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-go" aria-labelledby="p-go" hidden>
+      <div class="bloque"><pre><code>go get github.com/nawesan12/lector-dni/clientes/go</code></pre></div>
+      <div class="bloque"><pre><code>import lectordni "github.com/nawesan12/lector-dni/clientes/go"
+
+c := lectordni.Nuevo("https://lector.tuapp.com", token)
+l, err := c.Leer(ctx, lectordni.Foto{Campo: "frente", Datos: frente}, lectordni.Foto{Campo: "dorso", Datos: dorso})
+if err == nil &amp;&amp; l.OK { fmt.Println(l.Datos.Numero) }</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-php" aria-labelledby="p-php" hidden>
+      <p>PHP 8.1+. En <code>composer.json</code>, el repo como fuente:</p>
+      <div class="bloque"><pre><code>{
+  "repositories": [{ "type": "vcs", "url": "https://github.com/nawesan12/lector-dni" }],
+  "require": { "nawesan12/lector-dni": "^0.3" }
+}</code></pre></div>
+      <div class="bloque"><pre><code>$lector = new LectorDni\Cliente('https://lector.tuapp.com', $token);
+$l = $lector-&gt;leer(['frente' =&gt; 'frente.jpg', 'dorso' =&gt; 'dorso.jpg']);
+if ($l['ok']) echo $l['datos']['numero'];</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-cs" aria-labelledby="p-cs" hidden>
+      <p>.NET 8 y .NET Standard 2.0 (también .NET Framework). Sumá el proyecto <code>clientes/dotnet/LectorDni</code>.</p>
+      <div class="bloque"><pre><code>using LectorDni;
+
+using var lector = new LectorDniCliente("https://lector.tuapp.com", token);
+var l = await lector.LeerAsync(Foto.Frente(File.ReadAllBytes("frente.jpg")), Foto.Dorso(File.ReadAllBytes("dorso.jpg")));
+if (l.Ok) Console.WriteLine(l.Datos.Numero);</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-java" aria-labelledby="p-java" hidden>
+      <p>Java 11+, Kotlin y Android, desde JitPack.</p>
+      <div class="bloque"><pre><code>repositories { maven("https://jitpack.io") }
+dependencies { implementation("com.github.nawesan12:lector-dni:v0.3.1") }</code></pre></div>
+      <div class="bloque"><pre><code>LectorDni lector = new LectorDni("https://lector.tuapp.com", token);
+Lectura l = lector.leer(LectorDni.Foto.frente(frente), LectorDni.Foto.dorso(dorso));
+if (l.ok) System.out.println(l.datos.numero);</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-swift" aria-labelledby="p-swift" hidden>
+      <p>iOS 15+, macOS 12+ y Linux. En Xcode: <b>File › Add Package Dependencies…</b> con la URL del repo.</p>
+      <div class="bloque"><pre><code>.package(url: "https://github.com/nawesan12/lector-dni", from: "0.3.1")</code></pre></div>
+      <div class="bloque"><pre><code>import LectorDNI
+
+let lector = LectorDNI(url: URL(string: "https://lector.tuapp.com")!, token: token)
+let l = try await lector.leer(.frente(frenteJPEG), .dorso(dorsoJPEG))
+if l.ok &amp;&amp; l.confianza &gt;= .media { print(l.datos.numero) }</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-rust" aria-labelledby="p-rust" hidden>
+      <div class="bloque"><pre><code>[dependencies]
+lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.3.1" }</code></pre></div>
+      <div class="bloque"><pre><code>use lector_dni::{Foto, Lector};
+
+let lector = Lector::new("https://lector.tuapp.com", Some(&amp;token));
+let l = lector.leer(&amp;[Foto::frente(frente), Foto::dorso(dorso)]).await?;
+if l.ok { println!("{}", l.datos.numero); }</code></pre></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="l-rb" aria-labelledby="p-rb" hidden>
+      <p>Ruby 2.6+, sin dependencias.</p>
+      <div class="bloque"><pre><code>gem "lector_dni", git: "https://github.com/nawesan12/lector-dni",
+                  glob: "clientes/ruby/*.gemspec", tag: "v0.3.1"</code></pre></div>
+      <div class="bloque"><pre><code>lector = LectorDni::Cliente.new("https://lector.tuapp.com", token: token)
+l = lector.leer(frente: File.binread("frente.jpg"), dorso: File.binread("dorso.jpg"))
+puts l.datos.numero if l.ok?</code></pre></div>
+    </div>
+
+    <div class="nota">En una app móvil, no pongas el token dentro de la app: cualquiera lo saca del binario. Que la app le mande las fotos a tu backend y el backend llame al lector.</div>
+  </section>
+
+  <section id="otras" class="angosto" aria-labelledby="t-otras">
+    <h2 id="t-otras">CLI, Python y MCP</h2>
+    <p class="bajada">El lector también corre sin servidor, en la misma máquina.</p>
+
+    <h3>Línea de comandos</h3>
+    <div class="bloque"><pre><code>lector-dni frente.jpg dorso.heic                    <span class="c"># JSON por stdout; sale con 0 si ok</span>
+lector-dni frente.jpg dorso.jpg --recortes salida/  <span class="c"># además guarda frente, dorso y cara</span>
+lector-dni servir --abrir                           <span class="c"># API y mini web en localhost:8080</span></code></pre></div>
+    <p>Viene en los <a href="https://github.com/nawesan12/lector-dni/releases/latest">ejecutables</a> o con <code>pip</code>. Para la MRZ hace falta Tesseract (<code>brew install tesseract</code> o <code>apt install tesseract-ocr</code>); sin él, igual lee el código del frente.</p>
+
+    <h3>Librería de Python</h3>
+    <div class="bloque"><pre><code>pip install "lector-dni[servidor,heic] @ git+https://github.com/nawesan12/lector-dni"</code></pre></div>
+    <div class="bloque"><pre><code>from lector_dni import leer
+
+l = leer([open("frente.jpg", "rb").read(), open("dorso.jpg", "rb").read()])
+print(l.confianza, l.datos["numero"])</code></pre></div>
+
+    <h3>Agentes de IA (MCP)</h3>
+    <p><code>lector-dni mcp</code> le da a Claude Code, Claude Desktop o Cursor la herramienta <code>leer_dni</code>. Las fotos se leen en tu máquina; al modelo sólo le llegan los datos leídos.</p>
+    <div class="bloque"><pre><code>claude mcp add lector-dni -- lector-dni mcp</code></pre></div>
+    <div class="bloque"><pre><code>{ "mcpServers": { "lector-dni": { "command": "lector-dni", "args": ["mcp"] } } }</code></pre></div>
+  </section>
+
+  <section id="privacidad" class="angosto" aria-labelledby="t-privacidad">
+    <h2 id="t-privacidad">Privacidad y límites</h2>
+    <ul class="lista">
+      <li>Las fotos se procesan en memoria y no se guardan. Los logs no llevan datos del DNI y las respuestas van con <code>Cache-Control: no-store</code>.</li>
+      <li>Nada sale de tu servidor: no hay servicios externos ni telemetría.</li>
+      <li>La cara sólo se recorta si la pedís: es un dato biométrico.</li>
+      <li>Lee el DNI tarjeta (desde 2009). La libreta verde y otros documentos no están soportados.</li>
+      <li>Verifica que el documento esté bien leído, no que sea auténtico: para eso hace falta validar contra RENAPER.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>lector-dni es software libre (MIT). Hecho en Argentina.</p>
+  <p><a href="https://github.com/nawesan12/lector-dni">Código</a> · <a href="https://github.com/nawesan12/lector-dni/blob/main/CHANGELOG.md">Cambios</a> · <a href="https://github.com/nawesan12/lector-dni/issues">Reportar un problema</a></p>
+</footer>
+
+<script>
+  // Pestañas accesibles (flechas, Inicio y Fin) y el lenguaje elegido en la URL (#clientes-rust).
+  const pest = [...document.querySelectorAll('[role="tab"]')];
+  function elegir(b, foco) {
+    for (const x of pest) {
+      const si = x === b;
+      x.setAttribute('aria-selected', si);
+      x.tabIndex = si ? 0 : -1;
+      document.getElementById(x.getAttribute('aria-controls')).hidden = !si;
+    }
+    if (foco) b.focus();
+  }
+  pest.forEach((b, i) => {
+    b.addEventListener('click', () => elegir(b));
+    b.addEventListener('keydown', (e) => {
+      const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: pest.length - 1 }[e.key];
+      if (n === undefined) return;
+      e.preventDefault();
+      elegir(pest[(n + pest.length) % pest.length], true);
+    });
+  });
+
+  // Botón de copiar en cada bloque de código.
+  for (const bloque of document.querySelectorAll('.bloque')) {
+    const b = document.createElement('button');
+    b.className = 'copiar'; b.type = 'button'; b.textContent = 'Copiar';
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(bloque.querySelector('code').innerText);
+        b.textContent = 'Copiado';
+      } catch { b.textContent = 'No se pudo'; }
+      setTimeout(() => (b.textContent = 'Copiar'), 1500);
+    });
+    bloque.append(b);
+  }
+
+  // Sección actual marcada en la barra.
+  const enlaces = new Map([...document.querySelectorAll('.barra nav a[href^="#"]')].map((a) => [a.getAttribute('href').slice(1), a]));
+  const obs = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) {
+      for (const a of enlaces.values()) a.removeAttribute('aria-current');
+      enlaces.get(e.target.id)?.setAttribute('aria-current', 'true');
+    }
+  }, { rootMargin: '-40% 0px -55% 0px' });
+  for (const id of enlaces.keys()) { const s = document.getElementById(id); if (s) obs.observe(s); }
+</script>
+</body>
+</html>
