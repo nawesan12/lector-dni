@@ -8,6 +8,12 @@
 <meta name="theme-color" content="#74ACDF">
 <meta property="og:title" content="lector-dni — el DNI argentino, leído">
 <meta property="og:description" content="PDF417, MRZ y texto impreso, cruzados entre sí. Libre y en tu servidor.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nawesan12.github.io/lector-dni/">
+<meta property="og:image" content="https://nawesan12.github.io/lector-dni/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/sol.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -269,6 +275,9 @@
 
   /* Estados iniciales para animar (sólo con JS y sin reducir movimiento) */
   .anima .aparece { opacity: 0; transform: translateY(40px); }
+
+  /* Para generar la imagen de vista previa (img/og.jpg): ?og=1 */
+  .og .barra, .og .acciones, .og .bajar { display: none !important; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -675,6 +684,7 @@ print(l.confianza, l.datos[<span class="s">"numero"</span>])</pre></div>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
 <script>
+if (location.search.includes('og=1')) document.documentElement.classList.add('og');
 (() => {
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s) => document.querySelector(s);
