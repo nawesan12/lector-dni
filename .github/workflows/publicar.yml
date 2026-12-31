@@ -48,7 +48,7 @@ jobs:
         include:
           - os: ubuntu-22.04
             nombre: lector-dni-linux-x64
-          - os: macos-14
+          - os: macos-latest
             nombre: lector-dni-macos-arm64
           - os: windows-latest
             nombre: lector-dni-windows-x64.exe
