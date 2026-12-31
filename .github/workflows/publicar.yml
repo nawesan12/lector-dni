@@ -86,6 +86,8 @@ jobs:
       - uses: actions/download-artifact@v6
         with:
           path: ejecutables
+          # Sólo los ejecutables: el build de Docker también deja un artefacto (.dockerbuild).
+          pattern: lector-dni-*
           merge-multiple: true
       - name: Sumas de verificación
         run: cd ejecutables && cp ../dist/* . && sha256sum * > SHA256SUMS
