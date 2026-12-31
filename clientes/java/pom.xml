@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.nawesan12</groupId>
   <artifactId>lector-dni</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <name>lector-dni</name>
   <description>Cliente Java del lector de DNI argentino (PDF417 + MRZ + OCR).</description>
   <url>https://github.com/nawesan12/lector-dni</url>

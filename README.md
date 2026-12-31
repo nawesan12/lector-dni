@@ -146,7 +146,7 @@ Clientes oficiales de la API, con tipos, el `codigo` de los errores y pruebas en
 |---|---|---|
 | JavaScript / TypeScript | [`clientes/js`](clientes/js) | copiá `clientes/js/src` (sin dependencias) |
 | C# / .NET 8 y .NET Standard 2.0 | [`clientes/dotnet`](clientes/dotnet) | `dotnet add reference clientes/dotnet/LectorDni` |
-| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: `com.github.nawesan12:lector-dni:<tag>` |
+| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.2.1` |
 | Go | [`clientes/go`](clientes/go) | `go get github.com/nawesan12/lector-dni/clientes/go` |
 | PHP 8.1+ | [`clientes/php`](clientes/php) | Composer con el repo como `vcs` |
 
