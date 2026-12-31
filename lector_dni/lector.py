@@ -252,6 +252,23 @@ def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy:
     return mejor
 
 
+# ---------------------------------------------------------------- CUIL
+
+
+def leer_franja_cuil(tarjeta: np.ndarray, encontrada: bool) -> list[str]:
+    """El CUIL va impreso justo arriba de la MRZ (entre el 50 y el 72 % de la altura del dorso)."""
+    textos = []
+    for grados in ((0, 180) if encontrada else (0,)):
+        t = imagen.rotar(tarjeta, grados)
+        h = t.shape[0]
+        franja = imagen.binarizar_texto(imagen.escalar(imagen.gris(t[round(h * 0.50):round(h * 0.72)]), 1800))
+        texto = tesseract.leer(franja, psm=6, letras="CUILT0123456789-: ")
+        textos.append(texto)
+        if "CU" in texto.upper():
+            break
+    return textos
+
+
 # ---------------------------------------------------------------- texto del frente
 
 
@@ -338,6 +355,7 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
 
     # 2. MRZ: primero en las que no son frente.
     lectura_mrz = None
+    dorso: _Unidad | None = None
     if hay_ocr:
         for u in sorted(unidades, key=lambda u: u.lado == "frente"):
             if u.lado == "frente" and not exhaustivo:  # el frente 2012 no tiene MRZ
@@ -347,6 +365,7 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
                 u.hallar("mrz", "dorso")
                 if lectura_mrz is None or m.puntaje > lectura_mrz.puntaje:
                     lectura_mrz = m
+                    dorso = u
             if lectura_mrz and lectura_mrz.valido:
                 break
 
@@ -366,6 +385,11 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
     for info in out.imagenes:
         lados = {u.lado for u in unidades if u.info is info} - {"desconocido"}
         info.lado = "ambos" if len(lados) > 1 else (lados.pop() if lados else "desconocido")
+
+    # 4. CUIL: si la MRZ no lo trajo de paso, una pasada sólo de la franja de arriba de la MRZ.
+    numero = (codigo.numero if codigo else "") or (lectura_mrz.numero if lectura_mrz and lectura_mrz.controles.get("numero") else "")
+    if hay_ocr and dorso is not None and numero and not cuil_mod.buscar(lectura_mrz.textos, numero) and reloj.queda():
+        lectura_mrz.textos += leer_franja_cuil(dorso.tarjeta, dorso.encontrada)
 
     _combinar(out, codigo, lectura_mrz, texto, hoy)
     if codigo is None and unidades and all(u.lado == "dorso" for u in unidades):

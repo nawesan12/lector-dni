@@ -96,6 +96,8 @@ def test_openapi_documenta_los_dos_formatos(cliente):
 def test_esquemas_al_dia():
     import importlib.util
     raiz = Path(__file__).resolve().parent.parent
+    if not (raiz / "empaquetar/exportar_esquemas.py").exists():
+        pytest.skip("sin el repo completo (p. ej. dentro de la imagen Docker)")
     spec = importlib.util.spec_from_file_location("exportar", raiz / "empaquetar/exportar_esquemas.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

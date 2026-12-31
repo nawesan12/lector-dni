@@ -154,7 +154,7 @@ def dorso(p: Persona, semilla: int = 2) -> np.ndarray:
     d.text((60, 90), "LUGAR DE NACIMIENTO: BUENOS AIRES", font=chica, fill=(40, 40, 40))
     d.rectangle((60, 190, 700, 520), outline=(140, 140, 140), width=2)  # huella y firma
     # El CUIL va justo arriba de la MRZ, como en el DNI real.
-    d.text((60, 585), "CUIL: " + cuil(p), font=_fuente(FUENTES, 30), fill=(30, 30, 30))
+    d.text((60, 600), "CUIL: " + cuil(p), font=_fuente(FUENTES, 30), fill=(30, 30, 30))
     # MRZ: blanca de fondo, monoespaciada, en el 38 % de abajo.
     d.rectangle((0, 640, W, H), fill=(246, 244, 238))
     mono = _fuente(FUENTES_MONO, 70)

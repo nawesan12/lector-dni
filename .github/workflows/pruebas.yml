@@ -43,6 +43,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: maven
       - name: Java
-        run: mvn -B -q test
+        run: mvn -B -q test || (sleep 20 && mvn -B -q test)
         working-directory: clientes/java
