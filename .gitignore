@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+# Nunca subir fotos de DNI reales.
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.webp

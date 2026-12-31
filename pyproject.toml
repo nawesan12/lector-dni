@@ -1,0 +1,31 @@
+[project]
+name = "lector-dni"
+version = "0.1.0"
+description = "Lee los datos del DNI argentino desde fotos: código PDF417, MRZ con Tesseract y texto impreso."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "zxing-cpp>=2.3",
+  "opencv-python-headless>=4.9",
+  "numpy>=1.26",
+  "pillow>=10",
+]
+
+[project.optional-dependencies]
+servidor = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9"]
+heic = ["pillow-heif>=0.16"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+lector-dni = "lector_dni.__main__:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["lector_dni"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

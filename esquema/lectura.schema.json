@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nawesan12/lector-dni/esquema/lectura.schema.json",
+  "title": "Lectura de un DNI argentino",
+  "description": "Respuesta de POST /v1/leer y salida de la CLI `lector-dni`. Los campos sin dato van como cadena vacía.",
+  "type": "object",
+  "required": ["ok", "confianza", "datos", "fuentes", "edad", "vencido", "formato", "verificaciones", "imagenes", "avisos", "ms"],
+  "properties": {
+    "ok": {"type": "boolean", "description": "Hay número y nacimiento con confianza alta o media."},
+    "confianza": {"enum": ["alta", "media", "baja", "nula"],
+      "description": "alta: dos fuentes independientes coinciden. media: una fuente con verificación propia (PDF417 o MRZ con controles). baja: sólo OCR o fuentes que se contradicen. nula: no se leyó nada."},
+    "datos": {
+      "type": "object",
+      "properties": {
+        "numero": {"type": "string", "description": "Sin puntos ni ceros adelante."},
+        "apellido": {"type": "string"},
+        "nombres": {"type": "string"},
+        "sexo": {"enum": ["M", "F", "X", ""]},
+        "nacimiento": {"type": "string", "description": "AAAA-MM-DD"},
+        "emision": {"type": "string", "description": "AAAA-MM-DD"},
+        "vencimiento": {"type": "string", "description": "AAAA-MM-DD"},
+        "tramite": {"type": "string"},
+        "ejemplar": {"type": "string"},
+        "nacionalidad": {"type": "string"}
+      }
+    },
+    "fuentes": {"type": "object", "additionalProperties": {"enum": ["pdf417", "mrz", "ocr"]},
+      "description": "De dónde salió cada dato."},
+    "edad": {"type": ["integer", "null"]},
+    "vencido": {"type": ["boolean", "null"]},
+    "formato": {"type": "string", "description": "2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío."},
+    "verificaciones": {
+      "type": "object",
+      "properties": {
+        "pdf417": {"type": "boolean"},
+        "mrz": {"type": "boolean", "description": "La MRZ se leyó y cierran los cuatro dígitos de control."},
+        "mrz_controles": {"type": "object", "additionalProperties": {"type": "boolean"}},
+        "mrz_corregida": {"type": "boolean"},
+        "ocr_frente": {"type": "boolean"},
+        "coinciden": {"type": "object", "additionalProperties": {"type": "boolean"}}
+      }
+    },
+    "imagenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "indice": {"type": "integer"},
+          "lado": {"enum": ["frente", "dorso", "desconocido"]},
+          "tarjeta_encontrada": {"type": "boolean"},
+          "nitidez": {"type": "number", "description": "Varianza del laplaciano; menos de 60 es una foto movida."},
+          "reflejo": {"type": "number", "description": "Fracción de píxeles quemados."},
+          "hallazgos": {"type": "array", "items": {"enum": ["pdf417", "mrz", "ocr"]}}
+        }
+      }
+    },
+    "avisos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "codigo": {"enum": ["imagen_invalida", "sin_tesseract", "sin_pdf417", "sin_mrz", "fuentes_no_coinciden", "dni_vencido", "foto_movida", "reflejo"]},
+          "mensaje": {"type": "string"}
+        }
+      }
+    },
+    "ms": {"type": "integer", "description": "Milisegundos que tardó la lectura."}
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "lector-dni",
+  "version": "0.1.0",
+  "description": "Cliente JS/TS del lector de DNI argentino (PDF417 + MRZ + OCR). Navegador, Node, Bun y Deno.",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" },
+    "./local": { "types": "./src/local.d.ts", "default": "./src/local.js" }
+  },
+  "files": ["src"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/" },
+  "license": "MIT",
+  "keywords": ["dni", "argentina", "ocr", "pdf417", "mrz", "tesseract", "kyc"]
+}

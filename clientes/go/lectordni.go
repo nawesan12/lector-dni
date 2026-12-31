@@ -1,0 +1,206 @@
+// Package lectordni es el cliente Go del lector de DNI argentino (PDF417 + MRZ + OCR).
+//
+// Con la API (Docker):
+//
+//	c := lectordni.Nuevo("https://lector.ejemplo.com", os.Getenv("LECTOR_DNI_TOKEN"))
+//	l, err := c.Leer(ctx, lectordni.Foto{Campo: "frente", Datos: frente}, lectordni.Foto{Campo: "dorso", Datos: dorso})
+//	if err == nil && l.OK { fmt.Println(l.Datos.Numero, l.Datos.Nacimiento) }
+//
+// Sin servidor, con la CLI instalada (pip install lector-dni):
+//
+//	l, err := lectordni.LeerLocal(ctx, "frente.jpg", "dorso.jpg")
+package lectordni
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// Lectura es la respuesta (esquema/lectura.schema.json).
+type Lectura struct {
+	OK             bool              `json:"ok"`
+	Confianza      string            `json:"confianza"` // alta | media | baja | nula
+	Datos          Datos             `json:"datos"`
+	Fuentes        map[string]string `json:"fuentes"` // campo → pdf417 | mrz | ocr
+	Edad           *int              `json:"edad"`
+	Vencido        *bool             `json:"vencido"`
+	Formato        string            `json:"formato"`
+	Verificaciones Verificaciones    `json:"verificaciones"`
+	Imagenes       []Imagen          `json:"imagenes"`
+	Avisos         []Aviso           `json:"avisos"`
+	MS             int               `json:"ms"`
+}
+
+// Datos del DNI. Las fechas van como AAAA-MM-DD; lo que no se leyó, vacío.
+type Datos struct {
+	Numero       string `json:"numero"`
+	Apellido     string `json:"apellido"`
+	Nombres      string `json:"nombres"`
+	Sexo         string `json:"sexo"`
+	Nacimiento   string `json:"nacimiento"`
+	Emision      string `json:"emision"`
+	Vencimiento  string `json:"vencimiento"`
+	Tramite      string `json:"tramite"`
+	Ejemplar     string `json:"ejemplar"`
+	Nacionalidad string `json:"nacionalidad"`
+}
+
+type Verificaciones struct {
+	PDF417       bool            `json:"pdf417"`
+	MRZ          bool            `json:"mrz"`
+	MRZControles map[string]bool `json:"mrz_controles"`
+	MRZCorregida bool            `json:"mrz_corregida"`
+	OCRFrente    bool            `json:"ocr_frente"`
+	Coinciden    map[string]bool `json:"coinciden"`
+}
+
+type Imagen struct {
+	Indice            int      `json:"indice"`
+	Lado              string   `json:"lado"`
+	TarjetaEncontrada bool     `json:"tarjeta_encontrada"`
+	Nitidez           float64  `json:"nitidez"`
+	Reflejo           float64  `json:"reflejo"`
+	Hallazgos         []string `json:"hallazgos"`
+}
+
+type Aviso struct {
+	Codigo  string `json:"codigo"`
+	Mensaje string `json:"mensaje"`
+}
+
+// Tiene dice si la lectura trae el aviso (p. ej. "fuentes_no_coinciden").
+func (l *Lectura) Tiene(codigo string) bool {
+	for _, a := range l.Avisos {
+		if a.Codigo == codigo {
+			return true
+		}
+	}
+	return false
+}
+
+// Foto a mandar. Campo: "frente", "dorso" o "fotos" (cualquier lado).
+type Foto struct {
+	Campo string
+	Datos []byte
+}
+
+// Error de la API.
+type Error struct {
+	Estado  int
+	Mensaje string
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("lector-dni: %d %s", e.Estado, e.Mensaje) }
+
+// Cliente de la API.
+type Cliente struct {
+	URL   string
+	Token string
+	HTTP  *http.Client
+}
+
+// Nuevo arma un cliente con una espera de 60 s.
+func Nuevo(url, token string) *Cliente {
+	return &Cliente{URL: strings.TrimRight(url, "/"), Token: token, HTTP: &http.Client{Timeout: 60 * time.Second}}
+}
+
+// Leer manda las fotos (frente y dorso en cualquier orden; alcanza con una).
+func (c *Cliente) Leer(ctx context.Context, fotos ...Foto) (*Lectura, error) {
+	return c.leer(ctx, false, fotos)
+}
+
+// LeerExhaustivo además lee el texto del frente para cruzarlo (más lento).
+func (c *Cliente) LeerExhaustivo(ctx context.Context, fotos ...Foto) (*Lectura, error) {
+	return c.leer(ctx, true, fotos)
+}
+
+func (c *Cliente) leer(ctx context.Context, exhaustivo bool, fotos []Foto) (*Lectura, error) {
+	if len(fotos) == 0 {
+		return nil, errors.New("lector-dni: mandá al menos una foto")
+	}
+	var cuerpo bytes.Buffer
+	w := multipart.NewWriter(&cuerpo)
+	for i, f := range fotos {
+		campo := f.Campo
+		if campo == "" {
+			campo = "fotos"
+		}
+		parte, err := w.CreateFormFile(campo, fmt.Sprintf("foto%d.jpg", i))
+		if err != nil {
+			return nil, err
+		}
+		if _, err := parte.Write(f.Datos); err != nil {
+			return nil, err
+		}
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	url := c.URL + "/v1/leer"
+	if exhaustivo {
+		url += "?exhaustivo=1"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &cuerpo)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	cli := c.HTTP
+	if cli == nil {
+		cli = http.DefaultClient
+	}
+	res, err := cli.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK {
+		var p struct {
+			Detail string `json:"detail"`
+		}
+		_ = json.Unmarshal(b, &p)
+		return nil, &Error{Estado: res.StatusCode, Mensaje: p.Detail}
+	}
+	var l Lectura
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, fmt.Errorf("lector-dni: respuesta inválida: %w", err)
+	}
+	return &l, nil
+}
+
+// Binario de la CLI para LeerLocal.
+var Binario = "lector-dni"
+
+// LeerLocal corre la CLI instalada en la máquina, sin servidor.
+func LeerLocal(ctx context.Context, rutas ...string) (*Lectura, error) {
+	var out, errb bytes.Buffer
+	cmd := exec.CommandContext(ctx, Binario, rutas...)
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	var salida *exec.ExitError
+	// Sale con 1 cuando la lectura no es confiable: igual hay JSON.
+	if err != nil && !(errors.As(err, &salida) && salida.ExitCode() == 1) {
+		return nil, fmt.Errorf("lector-dni: %v: %s", err, strings.TrimSpace(errb.String()))
+	}
+	var l Lectura
+	if err := json.Unmarshal(out.Bytes(), &l); err != nil {
+		return nil, fmt.Errorf("lector-dni: la CLI no devolvió JSON: %w", err)
+	}
+	return &l, nil
+}

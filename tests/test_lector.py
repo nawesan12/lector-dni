@@ -1,0 +1,121 @@
+"""De punta a punta con fotos sintéticas: lo que haría una persona con el celular."""
+
+from datetime import date
+
+import cv2
+import pytest
+
+from lector_dni import lector, tesseract
+
+from . import sinteticos as s
+
+HOY = date(2026, 12, 31)
+P = s.Persona()
+OTRA = s.Persona(numero="27654321", apellido="FERNANDEZ", nombres="JUAN PABLO", sexo="M",
+                 nacimiento=date(1979, 11, 3), tramite="00598765432")
+
+necesita_ocr = pytest.mark.skipif(not tesseract.disponible(), reason="falta tesseract")
+
+
+@pytest.fixture(scope="module")
+def tarjetas():
+    return s.frente(P), s.dorso(P)
+
+
+def _leer(*fotos, **kw):
+    return lector.leer(list(fotos), hoy=HOY, **kw)
+
+
+@necesita_ocr
+def test_frente_y_dorso_dan_confianza_alta(tarjetas):
+    f, d = tarjetas
+    r = _leer(s.foto(f, giro=5, semilla=1), s.foto(d, giro=-4, semilla=2))
+    assert r.ok and r.confianza == "alta"
+    assert r.datos["numero"] == "30123456" and r.datos["nacimiento"] == "1985-05-12"
+    assert r.datos["vencimiento"] == "2031-08-20" and r.edad == 41 and r.vencido is False
+    assert [i.lado for i in r.imagenes] == ["frente", "dorso"]
+    assert r.verificaciones["coinciden"]["numero"] is True
+
+
+@necesita_ocr
+def test_en_cualquier_orden_y_girado(tarjetas):
+    f, d = tarjetas
+    r = _leer(s.foto(d, giro=178, semilla=3), s.foto(f, rotar90=1, giro=3, semilla=4))
+    assert r.confianza == "alta"
+    assert [i.lado for i in r.imagenes] == ["dorso", "frente"]
+
+
+@necesita_ocr
+@pytest.mark.parametrize("kw", [
+    dict(perspectiva=0.06, giro=12),
+    dict(desenfoque=1.6, ruido=6, calidad=60),
+    dict(escala=0.55, giro=-20),
+    dict(rotar90=3, perspectiva=0.04),
+])
+def test_dorso_en_condiciones_feas(tarjetas, kw):
+    _, d = tarjetas
+    r = _leer(s.foto(d, semilla=7, **kw))
+    assert r.verificaciones["mrz"], r.verificaciones
+    assert r.datos["numero"] == "30123456" and r.confianza == "media"
+
+
+@pytest.mark.parametrize("kw", [
+    dict(perspectiva=0.06, giro=12),
+    dict(desenfoque=1.4, ruido=6, calidad=60),
+    dict(escala=0.6, giro=-25),
+    dict(rotar90=2),
+])
+def test_frente_en_condiciones_feas(tarjetas, kw):
+    f, _ = tarjetas
+    r = _leer(s.foto(f, semilla=8, **kw))
+    assert r.verificaciones["pdf417"]
+    assert r.datos["apellido"] == "GOMEZ" and r.confianza == "media" and r.ok
+
+
+@necesita_ocr
+def test_frente_y_dorso_de_dos_personas(tarjetas):
+    f, _ = tarjetas
+    r = _leer(s.foto(f, semilla=9), s.foto(s.dorso(OTRA), semilla=10))
+    assert not r.ok and r.confianza == "baja"
+    assert any(a.codigo == "fuentes_no_coinciden" for a in r.avisos)
+
+
+@necesita_ocr
+def test_codigo_tapado_lee_el_texto_impreso(tarjetas):
+    f, _ = tarjetas
+    tapado = f.copy()
+    cv2.rectangle(tapado, (800, 650), (1600, 1009), (236, 232, 222), -1)
+    r = _leer(s.foto(tapado, giro=4, semilla=11))
+    assert not r.verificaciones["pdf417"] and r.verificaciones["ocr_frente"]
+    assert r.datos["numero"] == "30123456" and r.datos["nacimiento"] == "1985-05-12"
+    assert r.confianza == "baja" and not r.ok  # sólo OCR: sirve para precargar, no para confiar
+
+
+@necesita_ocr
+def test_codigo_tapado_mas_dorso_confirma(tarjetas):
+    f, d = tarjetas
+    tapado = f.copy()
+    cv2.rectangle(tapado, (800, 650), (1600, 1009), (236, 232, 222), -1)
+    r = _leer(s.foto(tapado, semilla=12), s.foto(d, semilla=13), exhaustivo=True)
+    assert r.confianza == "alta" and r.fuentes["numero"] == "mrz"
+
+
+def test_vencido():
+    p = s.Persona(vencimiento=date(2025, 1, 1))
+    r = _leer(s.foto(s.frente(p), semilla=14), s.foto(s.dorso(p), semilla=15))
+    if tesseract.disponible():
+        assert r.vencido is True and any(a.codigo == "dni_vencido" for a in r.avisos)
+
+
+def test_imagen_rota_no_explota():
+    r = _leer(b"esto no es una foto", b"")
+    assert not r.ok and r.confianza == "nula"
+    assert any(a.codigo == "imagen_invalida" for a in r.avisos)
+
+
+def test_foto_sin_dni():
+    import numpy as np
+    vacia = np.full((900, 1200, 3), 120, np.uint8)
+    ok, buf = cv2.imencode(".jpg", vacia)
+    r = _leer(buf.tobytes())
+    assert not r.ok and r.confianza == "nula"
