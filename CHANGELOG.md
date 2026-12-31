@@ -1,0 +1,35 @@
+# Cambios
+
+El formato de la respuesta sólo suma campos entre versiones: lo que ya existe no cambia de nombre ni
+de tipo. Los clientes ignoran los campos que no conocen.
+
+## 0.3.0
+
+- **Recortes** (`?recortes=1`, `"recortes": true` en el JSON o `--recortes carpeta/` en la CLI): la
+  tarjeta enderezada y derecha de cada lado, y la cara de la persona recortada del frente, para
+  compararla con una selfie. La cara se busca con YuNet (OpenCV Zoo, MIT), que viene incluido.
+- La mini web muestra los recortes.
+- Clientes nuevos: **Swift** (iOS, macOS, Linux; Swift Package Manager), **Rust** (reqwest + rustls),
+  **Python liviano** (sólo la biblioteca estándar, para llamar a la API sin instalar OpenCV) y
+  **Ruby** (sin dependencias). Los nueve clientes aceptan la opción de recortes.
+
+## 0.2.1
+
+- Cliente Java instalable desde JitPack (`com.github.nawesan12:lector-dni`).
+
+## 0.2.0
+
+- PDF escaneados (hasta 4 páginas) y las dos caras en una misma foto o página.
+- **CUIL** del dorso, validado con su dígito verificador y con el número de DNI.
+- Tope de tiempo por lectura (`LECTOR_DNI_PRESUPUESTO`) y abandono temprano de las fotos sin MRZ.
+- API más estándar: OpenAPI tipado, fotos en JSON con base64 o data URL, CORS configurable
+  (`LECTOR_DNI_CORS`) y errores `{codigo, mensaje, detail}` con códigos estables.
+- Clientes C#/.NET (.NET 8 y .NET Standard 2.0) y Java/Kotlin.
+
+## 0.1.0
+
+- Primera versión: PDF417 del frente, MRZ del dorso con Tesseract (modelo OCR-B incluido) y texto
+  impreso del frente, cruzados entre sí, con niveles de confianza.
+- La MRZ nunca se corrige a ciegas: un valor corregido sólo vale si lo confirma otra fuente.
+- API (Docker en GHCR), CLI, ejecutables portables para Linux, macOS y Windows, mini web local, y
+  clientes JS/TS, Go y PHP.
