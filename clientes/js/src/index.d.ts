@@ -3,7 +3,7 @@ export type Confianza = 'alta' | 'media' | 'baja' | 'nula';
 export type Fuente = 'pdf417' | 'mrz' | 'ocr';
 export type CodigoAviso =
 	| 'imagen_invalida' | 'sin_tesseract' | 'sin_pdf417' | 'sin_mrz'
-	| 'fuentes_no_coinciden' | 'dni_vencido' | 'foto_movida' | 'reflejo';
+	| 'fuentes_no_coinciden' | 'nombres_sin_verificar' | 'dni_vencido' | 'foto_movida' | 'reflejo';
 
 export interface DatosDNI {
 	numero: string;

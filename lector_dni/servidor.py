@@ -3,12 +3,14 @@
     POST /v1/leer      multipart: «frente» y/o «dorso», o una o más «fotos» (en cualquier orden)
                        ?exhaustivo=1 además lee el texto del frente para cruzarlo
     GET  /salud        estado y si Tesseract está instalado
+    GET  /             mini web para probarlo desde el navegador o el celular
 
 Configuración por entorno:
 
     LECTOR_DNI_TOKEN          si está, se exige «Authorization: Bearer <token>»
     LECTOR_DNI_CONCURRENCIA   lecturas a la vez (por defecto 2; cada una usa un núcleo un par de segundos)
     LECTOR_DNI_MAX_MB         tamaño máximo por foto (por defecto 10)
+    LECTOR_DNI_SIN_WEB        1 para no servir la mini web de prueba en «/»
 
 Privacidad: las fotos se procesan en memoria y no se guardan ni se registran; los logs no llevan datos
 del DNI. La respuesta va con «Cache-Control: no-store».
@@ -23,7 +25,8 @@ import threading
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
+from pathlib import Path
 
 from . import __version__, lector, tesseract
 
@@ -48,6 +51,21 @@ def _autorizar(authorization: str = Header(default="")) -> None:
     dado = authorization.removeprefix("Bearer ").strip()
     if not hmac.compare_digest(dado.encode(), TOKEN.encode()):
         raise HTTPException(401, "Falta el token o no es válido.")
+
+
+WEB = (Path(__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+SIN_WEB = os.environ.get("LECTOR_DNI_SIN_WEB", "") not in ("", "0")
+
+
+@app.get("/", include_in_schema=False)
+def web():
+    """Mini web para probar el lector (se apaga con LECTOR_DNI_SIN_WEB=1)."""
+    if SIN_WEB:
+        raise HTTPException(404)
+    return HTMLResponse(WEB, headers={
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; style-src 'unsafe-inline'; "
+                                   "script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
 
 
 @app.get("/salud")

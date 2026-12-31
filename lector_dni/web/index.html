@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Lector de DNI · prueba local</title>
+<style>
+  :root {
+    --fondo: #f6f5f1; --hoja: #ffffff; --tinta: #1b1d22; --suave: #5d6270; --linea: #e2e0d8;
+    --acento: #1f4fd1; --acento-tinta: #ffffff;
+    --alta: #13795b; --media: #9a6700; --baja: #b42318; --nula: #5d6270;
+    --alta-f: #e3f4ec; --media-f: #fbf0d9; --baja-f: #fde8e6; --nula-f: #eceae4;
+    --radio: 14px; --sombra: 0 1px 2px rgb(0 0 0 / .05), 0 8px 24px rgb(0 0 0 / .05);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #111317; --hoja: #1a1d23; --tinta: #eceef2; --suave: #9aa0ad; --linea: #2b2f38;
+      --acento: #7aa2ff; --acento-tinta: #0d1320;
+      --alta: #5fd3a5; --media: #f0c060; --baja: #ff8a80; --nula: #9aa0ad;
+      --alta-f: #12302a; --media-f: #33290f; --baja-f: #3a1a18; --nula-f: #23262d;
+      --sombra: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--tinta); line-height: 1.45; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 6px; text-wrap: balance; }
+  header p { margin: 0; color: var(--suave); max-width: 60ch; text-wrap: pretty; }
+  .privado { display: inline-flex; gap: 6px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--suave); }
+  .privado svg { flex: none; }
+
+  .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 28px 0 16px; }
+  .lado {
+    position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    aspect-ratio: 85.6 / 54; border: 1.5px dashed var(--linea); border-radius: var(--radio);
+    background: var(--hoja); cursor: pointer; overflow: hidden; text-align: center; padding: 12px;
+    transition: border-color .15s, background .15s;
+  }
+  .lado:hover, .lado.arrastrando { border-color: var(--acento); }
+  .lado:focus-within { outline: 2px solid var(--acento); outline-offset: 2px; }
+  .lado input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .lado b { font-size: 15px; }
+  .lado span { font-size: 13px; color: var(--suave); }
+  .lado img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .lado.lleno { border-style: solid; }
+  .lado .quitar {
+    position: absolute; top: 8px; right: 8px; z-index: 2; border: 0; border-radius: 999px;
+    background: rgb(0 0 0 / .62); color: #fff; font: inherit; font-size: 13px; padding: 5px 10px; cursor: pointer;
+  }
+  .lado .etiqueta {
+    position: absolute; left: 8px; bottom: 8px; z-index: 2; background: rgb(0 0 0 / .62); color: #fff;
+    font-size: 12px; padding: 3px 8px; border-radius: 999px;
+  }
+
+  .acciones { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  button.leer {
+    border: 0; border-radius: 999px; padding: 12px 22px; font: inherit; font-weight: 600;
+    background: var(--acento); color: var(--acento-tinta); cursor: pointer; min-height: 44px;
+  }
+  button.leer:disabled { opacity: .45; cursor: not-allowed; }
+  label.opcion { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--suave); min-height: 44px; }
+  .token { display: none; margin-top: 12px; }
+  .token.visible { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .token input { font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--linea); background: var(--hoja); color: var(--tinta); min-width: 0; flex: 1 1 220px; }
+
+  .estado { margin-top: 18px; font-size: 14px; color: var(--suave); min-height: 20px; }
+  .estado.error { color: var(--baja); }
+  .girando { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: g .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  @keyframes g { to { transform: rotate(360deg); } }
+
+  .resultado { display: none; margin-top: 24px; }
+  .resultado.visible { display: block; }
+  .tarjeta { background: var(--hoja); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); padding: 20px; }
+  .cabeza { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .numero { font-size: 30px; font-weight: 700; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+  .persona { color: var(--suave); }
+  .sello { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+  .sello::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .c-alta { color: var(--alta); background: var(--alta-f); }
+  .c-media { color: var(--media); background: var(--media-f); }
+  .c-baja { color: var(--baja); background: var(--baja-f); }
+  .c-nula { color: var(--nula); background: var(--nula-f); }
+  .explica { font-size: 13px; color: var(--suave); margin: -8px 0 18px; text-wrap: pretty; }
+
+  dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 20px; margin: 0; }
+  dt { font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .05em; }
+  dd { margin: 2px 0 0; font-weight: 600; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+  dd.vacio { color: var(--suave); font-weight: 400; }
+  .fuente { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--linea); color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+
+  .avisos { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 8px; }
+  .avisos li { padding: 10px 12px; border-radius: 10px; font-size: 14px; background: var(--media-f); color: var(--tinta); }
+  .avisos li.grave { background: var(--baja-f); }
+  .avisos code { font-size: 12px; color: var(--suave); }
+
+  h2 { font-size: 15px; margin: 26px 0 10px; }
+  .chequeos { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chequeo { font-size: 13px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--linea); background: var(--hoja); }
+  .chequeo.si { border-color: transparent; background: var(--alta-f); color: var(--alta); }
+  .chequeo.no { color: var(--suave); }
+  .fotos { display: grid; gap: 8px; }
+  .foto { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--suave); background: var(--hoja); border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; }
+  .foto b { color: var(--tinta); }
+  details { margin-top: 18px; }
+  summary { cursor: pointer; font-size: 14px; color: var(--suave); min-height: 32px; }
+  pre { background: var(--hoja); border: 1px solid var(--linea); border-radius: 10px; padding: 14px; overflow: auto; font-size: 12px; max-height: 420px; }
+  footer { margin-top: 40px; font-size: 13px; color: var(--suave); }
+  footer a { color: inherit; }
+
+  @media (max-width: 560px) {
+    main { padding: 22px 16px 48px; }
+    header h1 { font-size: 22px; }
+    .lados { grid-template-columns: 1fr; }
+    .numero { font-size: 26px; }
+    button.leer { flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Lector de DNI argentino</h1>
+    <p>Subí o sacale una foto al frente y al dorso. Se leen el código PDF417, la zona de abajo del dorso (MRZ) y, si hace falta, el texto impreso.</p>
+    <div class="privado">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      Las fotos se procesan en este equipo y no se guardan.
+    </div>
+  </header>
+
+  <form id="form">
+    <div class="lados">
+      <label class="lado" data-lado="frente">
+        <input type="file" name="frente" accept="image/*" capture="environment" aria-label="Foto del frente">
+        <b>Frente</b><span>Tocá para elegir una foto o arrastrala</span>
+      </label>
+      <label class="lado" data-lado="dorso">
+        <input type="file" name="dorso" accept="image/*" capture="environment" aria-label="Foto del dorso">
+        <b>Dorso</b><span>Tocá para elegir una foto o arrastrala</span>
+      </label>
+    </div>
+    <div class="acciones">
+      <button class="leer" type="submit" disabled>Leer DNI</button>
+      <label class="opcion"><input type="checkbox" name="exhaustivo"> Leer también el texto impreso (más lento)</label>
+    </div>
+    <div class="token" id="token">
+      <input type="password" placeholder="Token de la API" autocomplete="off" aria-label="Token de la API">
+      <span style="font-size:13px;color:var(--suave)">Este servidor pide un token.</span>
+    </div>
+  </form>
+
+  <div class="estado" id="estado" role="status" aria-live="polite"></div>
+
+  <section class="resultado" id="resultado" aria-label="Resultado">
+    <div class="tarjeta">
+      <div class="cabeza">
+        <div>
+          <div class="numero" id="r-numero">—</div>
+          <div class="persona" id="r-persona"></div>
+        </div>
+        <span class="sello" id="r-sello"></span>
+      </div>
+      <p class="explica" id="r-explica"></p>
+      <dl id="r-datos"></dl>
+      <ul class="avisos" id="r-avisos"></ul>
+    </div>
+    <h2>Verificaciones</h2>
+    <div class="chequeos" id="r-chequeos"></div>
+    <h2>Fotos</h2>
+    <div class="fotos" id="r-fotos"></div>
+    <details>
+      <summary>Ver la respuesta completa (JSON)</summary>
+      <pre id="r-json"></pre>
+    </details>
+  </section>
+
+  <footer>API: <code>POST /v1/leer</code> · documentación en <a href="/docs">/docs</a></footer>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const form = $('#form');
+const boton = form.querySelector('button.leer');
+const fotos = { frente: null, dorso: null };
+
+const ETIQUETAS = {
+  numero: 'Número', apellido: 'Apellido', nombres: 'Nombres', sexo: 'Sexo', nacimiento: 'Nacimiento',
+  emision: 'Emisión', vencimiento: 'Vencimiento', tramite: 'Trámite', ejemplar: 'Ejemplar', nacionalidad: 'Nacionalidad'
+};
+const CONFIANZA = {
+  alta: ['Confianza alta', 'Dos fuentes independientes dicen lo mismo.'],
+  media: ['Confianza media', 'Una fuente con verificación propia (código PDF417 o MRZ con sus controles). Sumá la otra cara para confirmarla.'],
+  baja: ['Confianza baja', 'Sólo se leyó el texto impreso, o las fuentes no coinciden. Sirve para precargar datos, no para confiar en ellos.'],
+  nula: ['Sin lectura', 'No se encontró un DNI en las fotos. Probá con más luz, sin reflejos y con la tarjeta entera en cuadro.']
+};
+const GRAVES = new Set(['fuentes_no_coinciden', 'dni_vencido', 'imagen_invalida']);
+
+function fecha(iso) {
+  if (!iso) return '';
+  const [a, m, d] = iso.split('-');
+  return `${d}/${m}/${a}`;
+}
+
+function poner(lado, archivo) {
+  fotos[lado] = archivo;
+  const caja = form.querySelector(`.lado[data-lado="${lado}"]`);
+  caja.querySelectorAll('img, .quitar, .etiqueta').forEach((n) => n.remove());
+  caja.classList.toggle('lleno', !!archivo);
+  if (archivo) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = URL.createObjectURL(archivo);
+    const quitar = document.createElement('button');
+    quitar.type = 'button'; quitar.className = 'quitar'; quitar.textContent = 'Quitar';
+    quitar.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); caja.querySelector('input').value = ''; poner(lado, null); });
+    const et = document.createElement('span');
+    et.className = 'etiqueta'; et.textContent = lado === 'frente' ? 'Frente' : 'Dorso';
+    caja.append(img, quitar, et);
+  }
+  boton.disabled = !fotos.frente && !fotos.dorso;
+}
+
+form.querySelectorAll('.lado').forEach((caja) => {
+  const lado = caja.dataset.lado;
+  const input = caja.querySelector('input');
+  input.addEventListener('change', () => poner(lado, input.files[0] || null));
+  caja.addEventListener('dragover', (e) => { e.preventDefault(); caja.classList.add('arrastrando'); });
+  caja.addEventListener('dragleave', () => caja.classList.remove('arrastrando'));
+  caja.addEventListener('drop', (e) => {
+    e.preventDefault(); caja.classList.remove('arrastrando');
+    const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
+    if (f) poner(lado, f);
+  });
+});
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const datos = new FormData();
+  if (fotos.frente) datos.append('frente', fotos.frente);
+  if (fotos.dorso) datos.append('dorso', fotos.dorso);
+  const exhaustivo = form.exhaustivo.checked ? '?exhaustivo=1' : '';
+  const token = $('#token input').value.trim();
+  const estado = $('#estado');
+  estado.className = 'estado';
+  estado.innerHTML = '<span class="girando" aria-hidden="true"></span>Leyendo… suele tardar unos segundos.';
+  boton.disabled = true;
+  try {
+    const r = await fetch('/v1/leer' + exhaustivo, {
+      method: 'POST', body: datos, headers: token ? { Authorization: 'Bearer ' + token } : {}
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      $('#token').classList.add('visible');
+      throw new Error(token ? 'El token no es válido.' : 'Este servidor pide un token: ponelo y probá de nuevo.');
+    }
+    if (!r.ok) throw new Error(j.detail || `El servidor respondió ${r.status}.`);
+    mostrar(j);
+    estado.textContent = `Listo en ${(j.ms / 1000).toFixed(1)} s.`;
+  } catch (err) {
+    estado.className = 'estado error';
+    estado.textContent = err.message || 'No se pudo leer.';
+  } finally {
+    boton.disabled = !fotos.frente && !fotos.dorso;
+  }
+});
+
+function mostrar(l) {
+  const d = l.datos;
+  $('#r-numero').textContent = d.numero ? Number(d.numero).toLocaleString('es-AR') : 'Sin número';
+  const nombre = [d.apellido, d.nombres].filter(Boolean).join(', ');
+  $('#r-persona').textContent = [nombre, l.edad != null ? `${l.edad} años` : ''].filter(Boolean).join(' · ');
+  const [titulo, explica] = CONFIANZA[l.confianza];
+  const sello = $('#r-sello');
+  sello.className = 'sello c-' + l.confianza;
+  sello.textContent = titulo;
+  $('#r-explica').textContent = explica;
+
+  const dl = $('#r-datos');
+  dl.replaceChildren();
+  for (const [k, et] of Object.entries(ETIQUETAS)) {
+    const dt = document.createElement('dt');
+    dt.textContent = et;
+    const dd = document.createElement('dd');
+    let v = d[k] || '';
+    if (['nacimiento', 'emision', 'vencimiento'].includes(k)) v = fecha(v);
+    if (k === 'numero' && v) v = Number(v).toLocaleString('es-AR');
+    if (v) {
+      dd.append(v);
+      if (l.fuentes[k]) {
+        const f = document.createElement('span');
+        f.className = 'fuente'; f.textContent = l.fuentes[k];
+        f.title = { pdf417: 'Código PDF417', mrz: 'Zona MRZ del dorso', ocr: 'Texto impreso (OCR)' }[l.fuentes[k]];
+        dd.append(f);
+      }
+    } else {
+      dd.className = 'vacio'; dd.textContent = 'No se leyó';
+    }
+    dl.append(dt, dd);
+  }
+
+  const av = $('#r-avisos');
+  av.replaceChildren();
+  for (const a of l.avisos) {
+    const li = document.createElement('li');
+    if (GRAVES.has(a.codigo)) li.className = 'grave';
+    li.append(a.mensaje + ' ');
+    const c = document.createElement('code'); c.textContent = a.codigo;
+    li.append(c);
+    av.append(li);
+  }
+
+  const v = l.verificaciones;
+  const chequeos = [
+    ['Código PDF417', v.pdf417],
+    ['MRZ con controles', v.mrz],
+    ['Texto impreso', v.ocr_frente],
+    ...Object.entries(v.coinciden).map(([k, ok]) => [`${ETIQUETAS[k] || k} coincide`, ok])
+  ];
+  const ch = $('#r-chequeos');
+  ch.replaceChildren();
+  for (const [t, ok] of chequeos) {
+    const s = document.createElement('span');
+    s.className = 'chequeo ' + (ok ? 'si' : 'no');
+    s.textContent = (ok ? '✓ ' : '— ') + t;
+    ch.append(s);
+  }
+
+  const fs = $('#r-fotos');
+  fs.replaceChildren();
+  for (const i of l.imagenes) {
+    const div = document.createElement('div');
+    div.className = 'foto';
+    const lado = { frente: 'Frente', dorso: 'Dorso', desconocido: 'Sin identificar' }[i.lado];
+    div.innerHTML = `<b></b><span></span><span></span><span></span>`;
+    div.children[0].textContent = `Foto ${i.indice + 1}: ${lado}`;
+    div.children[1].textContent = i.tarjeta_encontrada ? 'Tarjeta recortada' : 'Sin recortar';
+    div.children[2].textContent = `Nitidez ${Math.round(i.nitidez)}${i.nitidez < 60 ? ' (movida)' : ''}`;
+    div.children[3].textContent = i.hallazgos.length ? 'Leído: ' + i.hallazgos.join(', ') : 'Nada leído';
+    fs.append(div);
+  }
+
+  $('#r-json').textContent = JSON.stringify(l, null, 2);
+  $('#resultado').classList.add('visible');
+  $('#resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>

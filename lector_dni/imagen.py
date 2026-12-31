@@ -146,6 +146,29 @@ def binarizar_texto(g: np.ndarray) -> np.ndarray:
     return cv2.copyMakeBorder(b, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
 
 
+def enderezar_renglones(b: np.ndarray) -> tuple[np.ndarray, float]:
+    """Endereza una imagen de texto binarizada (negro sobre blanco) según sus renglones largos.
+    Tesseract tolera poco la inclinación: con 3 o 4 grados ya confunde caracteres."""
+    inv = 255 - b
+    m = cv2.morphologyEx(inv, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (41, 5)))
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    angulos = []
+    for c in cs:
+        _, (w, h), a = cv2.minAreaRect(c)
+        if w < h:
+            w, h, a = h, w, a - 90
+        if w > 0.35 * b.shape[1] and w / max(h, 1) > 8:
+            a = (a + 45) % 90 - 45
+            angulos.append((w, a))
+    if not angulos:
+        return b, 0.0
+    a = float(np.average([x[1] for x in angulos], weights=[x[0] for x in angulos]))
+    if abs(a) < 0.3:
+        return b, a
+    rot = cv2.getRotationMatrix2D((b.shape[1] / 2, b.shape[0] / 2), a, 1)
+    return cv2.warpAffine(b, rot, (b.shape[1], b.shape[0]), borderValue=255, flags=cv2.INTER_CUBIC), a
+
+
 def png(img: np.ndarray) -> bytes:
     ok, buf = cv2.imencode(".png", img)
     if not ok:  # pragma: no cover

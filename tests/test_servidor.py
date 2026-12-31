@@ -42,3 +42,9 @@ def test_campos_con_indice_como_php(cliente):
     r = cliente.post("/v1/leer", files=[("fotos[0]", ("a.jpg", foto, "image/jpeg"))],
                      headers={"Authorization": "Bearer secreto"})
     assert r.status_code == 200 and r.json()["datos"]["numero"] == "30123456"
+
+
+def test_mini_web(cliente):
+    r = cliente.get("/")
+    assert r.status_code == 200 and "Lector de DNI" in r.text
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]

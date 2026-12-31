@@ -34,17 +34,27 @@ def test_mrz_con_confusiones_del_ocr():
     assert m.nombres == "MARIA LAURA"
 
 
-def test_mrz_corrige_la_fecha_con_el_compuesto():
+def test_mrz_un_digito_mal_queda_como_candidato():
     r2 = R[1].replace("850512", "860512")  # un 5 leído como 6
     m = mrz.parsear_td1(R[0], r2, R[2], hoy=HOY)
-    assert m.valido and m.corregido and m.nacimiento == date(1985, 5, 12)
+    assert not m.controles["nacimiento"] and not m.valido
+    assert "1985-05-12" in m.candidatos["nacimiento"]
+
+
+def test_mrz_un_digito_mal_siempre_se_detecta():
+    import itertools
+    for i, alt in itertools.product(range(6), "0123456789"):
+        nac = "850512"
+        if nac[i] != alt:
+            m = mrz.parsear_td1(R[0], R[1].replace(nac, nac[:i] + alt + nac[i + 1:]), R[2], hoy=HOY)
+            assert not m.controles["nacimiento"] and not m.valido, (i, alt)
 
 
 def test_mrz_numero_ambiguo_no_se_adivina():
     r1 = R[0].replace("30123456", "30123458")  # un 6 leído como 8: hay dos salidas que cierran
     m = mrz.parsear_td1(r1, R[1], R[2], hoy=HOY)
     assert not m.controles["numero"] and not m.corregido
-    assert "30123456" in m.candidatos_numero
+    assert "30123456" in m.candidatos["numero"]
 
 
 def test_mrz_que_no_cierra_no_es_valida():
@@ -131,3 +141,16 @@ def test_texto_frente():
     assert (f.numero, f.apellido, f.nombres, f.sexo) == ("30123456", "GOMEZ", "MARIA LAURA", "F")
     assert (f.nacimiento, f.emision, f.vencimiento) == (date(1985, 5, 12), date(2016, 8, 20), date(2031, 8, 20))
     assert f.tramite == "00412345678"
+
+
+def test_mrz_sin_el_renglon_de_los_nombres():
+    m = mrz.buscar(f"basura\n{R[0]}\n{R[1]}\nEYY\n", HOY)
+    assert m and m.controles["numero"] and m.controles["nacimiento"] and m.controles["compuesto"]
+    assert m.apellido == ""
+
+
+def test_fusion_toma_los_nombres_de_otra_lectura():
+    a = mrz.buscar(f"{R[0]}\n{R[1]}\n", HOY)
+    b = mrz.buscar(f"{R[0]}\n{R[1].replace('850512', '850612')}\n{R[2]}\n", HOY)
+    f = mrz.fusionar([a, b], HOY)
+    assert f.valido and f.apellido == "GOMEZ" and f.nacimiento == date(1985, 5, 12)

@@ -143,28 +143,42 @@ def _bandas_mrz(g: np.ndarray) -> list[np.ndarray]:
     return out
 
 
-def _ocr_mrz(recorte: np.ndarray, lang: str, hoy: date) -> mrz_mod.MRZ | None:
-    g = imagen.escalar(imagen.gris(recorte), 1800)
-    mejor = None
-    for prep in (imagen.binarizar_texto(g), cv2.copyMakeBorder(imagen.clahe(g), 20, 20, 20, 20, cv2.BORDER_REPLICATE)):
-        texto = tesseract.leer(prep, lang=lang, psm=6, letras=tesseract.LETRAS_MRZ, sin_diccionario=True)
+# Combinaciones de escala, modelo y segmentación que se prueban, en orden. OCR-B (el modelo que viene
+# con el paquete) es la tipografía de la MRZ; eng queda de respaldo. Cada escala acierta distintos
+# caracteres: como cada campo trae su control, las lecturas se unen campo por campo.
+CONFIG_MRZ = ((1800, "ocrb", 4), (1400, "ocrb", 6), (1800, "ocrb", 6), (1400, "ocrb", 4),
+              (1800, "eng", 6), (1800, "eng", 4))
+
+
+def _ocr_mrz(recorte: np.ndarray, hoy: date) -> mrz_mod.MRZ | None:
+    hay = tesseract.idiomas()
+    binarias = {}
+    lecturas = []
+    for ancho, lang, psm in CONFIG_MRZ:
+        if lang not in hay:
+            continue
+        if ancho not in binarias:
+            g = imagen.escalar(imagen.gris(recorte), ancho)
+            binarias[ancho], _ = imagen.enderezar_renglones(imagen.binarizar_texto(g))
+        texto = tesseract.leer(binarias[ancho], lang=lang, psm=psm, letras=tesseract.LETRAS_MRZ,
+                               sin_diccionario=True)
         m = mrz_mod.buscar(texto, hoy)
-        if m and (mejor is None or m.puntaje > mejor.puntaje):
-            mejor = m
-        if mejor and mejor.valido:
-            break
-    return mejor
+        if m:
+            lecturas.append(m)
+            fusion = mrz_mod.fusionar(lecturas, hoy)
+            if fusion and fusion.valido:
+                return fusion
+    return mrz_mod.fusionar(lecturas, hoy)
 
 
 def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy: date) -> mrz_mod.MRZ | None:
-    lang = tesseract.idioma("ocrb", "mrz", "eng")
     mejor = None
 
     def probar(recorte):
         nonlocal mejor
         if recorte is None or recorte.size == 0:
             return False
-        m = _ocr_mrz(recorte, lang, hoy)
+        m = _ocr_mrz(recorte, hoy)
         if m and (mejor is None or m.puntaje > mejor.puntaje):
             mejor = m
         return bool(mejor and mejor.valido)
@@ -311,22 +325,30 @@ def _combinar(out: Lectura, codigo, m, texto, hoy: date) -> None:
         fuentes["pdf417"] = {k: _fmt(getattr(codigo, k)) for k in CAMPOS}
     if m:
         c = m.controles
-        numero_mrz = m.numero if c.get("numero") else ""
-        # Número ambiguo en la MRZ: vale la alternativa que coincide con el código o el frente.
-        otros = {codigo.numero if codigo else "", texto.numero if texto else ""} - {""}
-        if not numero_mrz and m.candidatos_numero:
-            coincide = [x for x in m.candidatos_numero if x in otros]
+        # Un campo que no cierra vale sólo si uno de sus candidatos coincide con otra fuente.
+        def confirmado(nombre: str, propio: str) -> str:
+            if c.get(nombre):
+                return propio
+            otros = {_fmt(getattr(x, nombre, "")) for x in (codigo, texto) if x} - {""}
+            coincide = [v for v in m.candidatos.get(nombre, []) if v in otros]
             if len(coincide) == 1:
-                numero_mrz = coincide[0]
+                m.corregido = True
+                return coincide[0]
+            return ""
+
+        numero_mrz = confirmado("numero", m.numero)
+        nac_mrz = confirmado("nacimiento", _fmt(m.nacimiento))
+        ven_mrz = confirmado("vencimiento", _fmt(m.vencimiento))
         fuentes["mrz"] = {
             "numero": numero_mrz,
-            "nacimiento": _fmt(m.nacimiento) if c.get("nacimiento") else "",
-            "vencimiento": _fmt(m.vencimiento) if c.get("vencimiento") else "",
-            # Sexo, nombres y nacionalidad no tienen control propio: valen si cierra el compuesto.
-            "sexo": m.sexo if c.get("compuesto") else "",
-            "apellido": m.apellido if c.get("compuesto") else "",
-            "nombres": m.nombres if c.get("compuesto") else "",
-            "nacionalidad": m.nacionalidad if c.get("compuesto") else "",
+            "nacimiento": nac_mrz,
+            "vencimiento": ven_mrz,
+            # Sexo, nombres y nacionalidad no los cubre ningún control (ni el compuesto): se dan sólo si
+            # la MRZ es válida, y con aviso cuando no los confirma otra fuente.
+            "sexo": m.sexo if m.valido else "",
+            "apellido": m.apellido if m.valido else "",
+            "nombres": m.nombres if m.valido else "",
+            "nacionalidad": m.nacionalidad if m.valido else "",
         }
     if texto:
         fuentes["ocr"] = {k: _fmt(getattr(texto, k, "")) for k in CAMPOS}
@@ -340,6 +362,8 @@ def _combinar(out: Lectura, codigo, m, texto, hoy: date) -> None:
                 break
         else:
             out.datos[campo] = ""
+
+    out.verificaciones["mrz_corregida"] = bool(m and m.corregido)
 
     # Cruces entre fuentes.
     conflicto = False
@@ -382,6 +406,8 @@ def _combinar(out: Lectura, codigo, m, texto, hoy: date) -> None:
         out.vencido = date.fromisoformat(out.datos["vencimiento"]) < hoy
         if out.vencido:
             out.avisar("dni_vencido", "El DNI está vencido.")
+    if out.datos.get("apellido") and out.fuentes.get("apellido") != "pdf417" and not coinciden.get("apellido"):
+        out.avisar("nombres_sin_verificar", "El apellido y el nombre no tienen dígito de control: revisalos a ojo.")
     if codigo is None:
         out.avisar("sin_pdf417", "No se pudo leer el código de barras del frente.")
     if m is None or not mrz_ok:

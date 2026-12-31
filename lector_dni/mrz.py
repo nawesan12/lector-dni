@@ -12,8 +12,8 @@ corregir y, sobre todo, confirmar: si los controles cierran, el dato es el impre
 
 from __future__ import annotations
 
-import itertools
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -27,7 +27,7 @@ A_LETRA = str.maketrans({"0": "O", "1": "I", "2": "Z", "4": "A", "5": "S", "6": 
 
 # Para corregir un campo que no cierra: con qué se suele confundir cada dígito.
 PARECIDOS = {
-    "0": "86", "1": "7", "2": "7", "3": "8", "4": "1", "5": "6", "6": "58", "7": "12", "8": "306", "9": "8",
+    "0": "86", "1": "74", "2": "7", "3": "8", "4": "1", "5": "6", "6": "58", "7": "12", "8": "306", "9": "8",
 }
 
 
@@ -61,8 +61,12 @@ class MRZ:
     nombres: str = ""
     opcional: str = ""
     controles: dict[str, bool] = field(default_factory=dict)
-    corregido: bool = False
-    candidatos_numero: list[str] = field(default_factory=list)
+    corregido: bool = False  # se usó un candidato confirmado por otra fuente
+    # Valores que cerrarían un campo que no cierra (cambiando un carácter): sólo para cruzar.
+    candidatos: dict[str, list[str]] = field(default_factory=dict)
+    # Los campos crudos (ya corregidos), para fusionar varias lecturas.
+    campos: dict[str, str] = field(default_factory=dict)
+    campos_sust: dict[str, int] = field(default_factory=dict)
 
     @property
     def valido(self) -> bool:
@@ -83,6 +87,14 @@ def _limpiar(renglon: str) -> str:
 
 def _a_largo(r: str) -> str:
     return (r + "<" * LARGO)[:LARGO]
+
+
+RE_DOC = re.compile(r"^\d{7,8}<{1,2}$")
+
+
+def _sustituciones(s: str) -> int:
+    # La «O» por cero es tan común (y tan segura) que no cuenta.
+    return sum(1 for c in s if c.isalpha() and c not in "OQ")
 
 
 def _numerico(s: str) -> str:
@@ -154,34 +166,39 @@ def parsear_td1(r1: str, r2: str, r3: str, hoy: date | None = None) -> MRZ | Non
     nacionalidad = r2[15:18].translate(A_LETRA)
     opc2, c_comp = r2[18:29], _numerico(r2[29])
 
-    # Corrección: entre las variantes que cierran cada campo, la combinación que además cierra el
-    # control compuesto. Si no hay una sola, no se adivina.
-    originales = ((doc, c_doc), (nac, c_nac), (ven, c_ven))
-    opciones = [_opciones(*o) or [o] for o in originales]
-    combinaciones = list(itertools.product(*opciones))
-    if len(combinaciones) > 1:
-        def comp(cb):
-            (d, cd), (n, cn), (v, cv) = cb
-            return cierra(d + cd + opcional + n + cn + v + cv + opc2, c_comp)
-        buenas = [cb for cb in combinaciones if comp(cb)]
-        elegida = buenas[0] if len(buenas) == 1 else originales
-    else:
-        elegida = combinaciones[0]
-    corregido = tuple(elegida) != originales
-    # El número no se puede desempatar con el compuesto (arranca en la posición 0, con los mismos
-    # pesos): si quedó ambiguo, se guardan las alternativas para cruzarlas con el código o el frente.
-    candidatos = [d.replace("<", "").lstrip("0") for d, _ in opciones[0]] if len(opciones[0]) > 1 else []
-    (doc, c_doc), (nac, c_nac), (ven, c_ven) = elegida
+    # Corrección: NO se aplica. Un carácter cambiado puede cerrar el control y el compuesto con un
+    # valor equivocado, así que las variantes que cierran quedan como candidatos y sólo valen si
+    # coinciden con otra fuente (el PDF417 o el texto del frente). Ver lector._combinar.
+    candidatos = {}
+    for nombre, (valor, control) in (("numero", (doc, c_doc)), ("nacimiento", (nac, c_nac)),
+                                     ("vencimiento", (ven, c_ven))):
+        if not cierra(valor, control):
+            vs = [v for v, _ in _opciones(valor, control)]
+            if nombre == "numero":
+                candidatos[nombre] = [v.replace("<", "").lstrip("0") for v in vs if RE_DOC.match(v)]
+            else:
+                fechas = [_fecha(v, futura=nombre == "vencimiento", hoy=hoy) for v in vs]
+                candidatos[nombre] = [f.isoformat() for f in fechas if f]
+    corregido = False
 
+    # Letras que hubo que convertir a número en cada campo: con más de 2, la lectura es basura aunque
+    # el control cierre (un control de módulo 10 cierra de casualidad una de cada diez veces).
+    sust = {"numero": _sustituciones(r1[5:15]), "nacimiento": _sustituciones(r2[0:7]),
+            "vencimiento": _sustituciones(r2[8:15])}
     compuesto = doc + c_doc + opcional + nac + c_nac + ven + c_ven + opc2
     m.controles = {
-        "numero": cierra(doc, c_doc),
-        "nacimiento": cierra(nac, c_nac),
-        "vencimiento": cierra(ven, c_ven),
+        # El DNI argentino: 7 u 8 dígitos y el resto relleno.
+        "numero": cierra(doc, c_doc) and bool(RE_DOC.match(doc)) and sust["numero"] <= 2,
+        "nacimiento": cierra(nac, c_nac) and sust["nacimiento"] <= 2,
+        "vencimiento": cierra(ven, c_ven) and sust["vencimiento"] <= 2,
         "compuesto": cierra(compuesto, c_comp),
     }
+    m.campos_sust = sust
     m.corregido = corregido
-    m.candidatos_numero = candidatos
+    m.campos = {"doc": doc, "c_doc": c_doc, "nac": nac, "c_nac": c_nac, "ven": ven, "c_ven": c_ven,
+                "opcional": opcional, "sexo": r2[7], "nacionalidad": r2[15:18], "opc2": opc2, "c_comp": c_comp,
+                "r3": r3}
+    m.candidatos = candidatos
     m.numero = doc.replace("<", "").lstrip("0")
     m.nacimiento = _fecha(nac, futura=False, hoy=hoy)
     m.vencimiento = _fecha(ven, futura=True, hoy=hoy)
@@ -195,22 +212,69 @@ def parsear_td1(r1: str, r2: str, r3: str, hoy: date | None = None) -> MRZ | Non
 
 
 def buscar(texto: str, hoy: date | None = None) -> MRZ | None:
-    """Busca la MRZ en el texto que devolvió el OCR (con basura alrededor) y devuelve la mejor lectura."""
+    """Busca la MRZ en el texto que devolvió el OCR (con basura alrededor) y devuelve la mejor lectura.
+    Alcanza con los dos primeros renglones (número y fechas): si el de los nombres no se leyó, queda vacío."""
     renglones = [_limpiar(r) for r in texto.splitlines()]
     renglones = [r for r in renglones if len(r) >= 20]
     mejor: MRZ | None = None
-    for i in range(len(renglones) - 2):
-        r1, r2, r3 = renglones[i:i + 3]
+    for i in range(len(renglones) - 1):
+        r1 = renglones[i]
         # El primero empieza con «I» (ID, I<) y tiene ARG cerca del principio.
         if not re.match(r"^[I1][D0O<]?.?A?R?G", r1[:6]) and "ARG" not in r1[:7]:
             continue
-        # Tesseract a veces se come o agrega un carácter al principio: se prueba alinear «ARG».
+        # Tesseract a veces se come o agrega un carácter al principio: se alinea con «ARG».
         pos = r1.find("ARG", 0, 7)
         if pos > 2:
             r1 = r1[pos - 2:]
         elif pos == 1:
             r1 = "I" + r1
+        r2 = renglones[i + 1]
+        r3 = renglones[i + 2] if i + 2 < len(renglones) else ""
+        # Si el «tercero» es otro primer renglón (otra lectura repetida), no son los nombres.
+        if r3.startswith("IDARG"):
+            r3 = ""
         m = parsear_td1(r1, r2, r3, hoy)
         if m and (mejor is None or m.puntaje > mejor.puntaje):
             mejor = m
     return mejor
+
+
+def _mas_comun(valores: list[str]) -> str:
+    return Counter(valores).most_common(1)[0][0] if valores else ""
+
+
+def fusionar(lecturas: list[MRZ], hoy: date | None = None) -> MRZ | None:
+    """Une varias lecturas de la misma MRZ (distintos modelos o preprocesados) campo por campo: de cada
+    campo se toma el valor que cierra su control (el más repetido si hay varios). Como cada campo se
+    verifica solo, mezclar lecturas no inventa nada; el control compuesto se recalcula sobre la unión."""
+    lecturas = [m for m in lecturas if m and m.campos]
+    if not lecturas:
+        return None
+    mejor = max(lecturas, key=lambda m: m.puntaje)
+    elegido = {}
+    for campo, control, nombre in (("doc", "c_doc", "numero"), ("nac", "c_nac", "nacimiento"),
+                                   ("ven", "c_ven", "vencimiento")):
+        buenos = [(m.campos[campo], m.campos[control]) for m in lecturas if m.controles.get(nombre)]
+        if buenos:
+            elegido[campo], elegido[control] = Counter(buenos).most_common(1)[0][0]
+        else:
+            elegido[campo], elegido[control] = mejor.campos[campo], mejor.campos[control]
+    for campo in ("opcional", "opc2", "c_comp", "sexo", "nacionalidad"):
+        elegido[campo] = _mas_comun([m.campos[campo] for m in lecturas])
+    # El renglón de los nombres: el más repetido entre los que no tienen basura del relleno.
+    limpios = [m.campos["r3"] for m in lecturas if "<<" in m.campos["r3"].strip("<")
+               and not re.search(r"[KC]{2}|<[KC]|[KC]<", m.campos["r3"].rstrip("<"))]
+    r3 = _mas_comun(limpios) or mejor.campos["r3"]
+    r1 = "IDARG" + elegido["doc"] + elegido["c_doc"] + elegido["opcional"]
+    r2 = (elegido["nac"] + elegido["c_nac"] + elegido["sexo"] + elegido["ven"] + elegido["c_ven"] +
+          elegido["nacionalidad"] + elegido["opc2"] + elegido["c_comp"])
+    m = parsear_td1(r1, r2, r3, hoy)
+    if m is None:
+        return mejor
+    # Si una lectura sola cerraba el compuesto y la unión no, se queda la mejor (no empeorar).
+    if mejor.puntaje > m.puntaje:
+        return mejor
+    for nombre in ("numero", "nacimiento", "vencimiento"):
+        if not m.controles[nombre]:
+            m.candidatos[nombre] = sorted({c for x in lecturas for c in x.candidatos.get(nombre, [])})
+    return m

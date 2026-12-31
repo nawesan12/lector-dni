@@ -59,7 +59,7 @@
       "items": {
         "type": "object",
         "properties": {
-          "codigo": {"enum": ["imagen_invalida", "sin_tesseract", "sin_pdf417", "sin_mrz", "fuentes_no_coinciden", "dni_vencido", "foto_movida", "reflejo"]},
+          "codigo": {"enum": ["imagen_invalida", "sin_tesseract", "sin_pdf417", "sin_mrz", "fuentes_no_coinciden", "nombres_sin_verificar", "dni_vencido", "foto_movida", "reflejo"]},
           "mensaje": {"type": "string"}
         }
       }
