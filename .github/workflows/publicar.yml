@@ -74,7 +74,9 @@ jobs:
           retention-days: 1
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Sale aunque falte algún ejecutable (p. ej. si la cola de macOS no toma el trabajo): el que falte se
+    # suma después volviendo a correr ese job.
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
     needs: ejecutables
     runs-on: ubuntu-latest
     steps:

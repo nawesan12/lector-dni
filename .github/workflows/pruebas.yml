@@ -60,7 +60,9 @@ jobs:
         run: cargo test --manifest-path clientes/rust/Cargo.toml
 
   swift:
-    runs-on: macos-latest
+    # En Linux: la cola de macOS de GitHub a veces no toma el trabajo («not acquired by Runner»).
+    runs-on: ubuntu-latest
+    container: swift:6.1
     steps:
       - uses: actions/checkout@v5
       - run: swift test
