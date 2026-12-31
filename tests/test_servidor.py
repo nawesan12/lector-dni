@@ -52,6 +52,17 @@ def test_json_con_base64_y_data_url(cliente, frente_jpg):
         assert r.status_code == 200 and r.json()["datos"]["numero"] == "30123456"
 
 
+def test_recortes_por_query_y_por_json(cliente, frente_jpg):
+    r = cliente.post("/v1/leer?recortes=1", files={"frente": ("f.jpg", frente_jpg, "image/jpeg")}, headers=AUT)
+    j = r.json()
+    modelos.Lectura.model_validate(j)
+    assert j["recortes"]["frente"].startswith("data:image/jpeg;base64,") and j["recortes"].get("dorso") is None
+    r = cliente.post("/v1/leer", json={"frente": base64.b64encode(frente_jpg).decode(), "recortes": True}, headers=AUT)
+    assert r.json()["recortes"]["frente"]
+    r = cliente.post("/v1/leer", files={"frente": ("f.jpg", frente_jpg, "image/jpeg")}, headers=AUT)
+    assert r.json()["recortes"] is None
+
+
 def test_errores_con_codigo(cliente):
     casos = [
         (dict(json={"fotos": ["@@no es base64@@"]}), 400, "base64_invalido"),

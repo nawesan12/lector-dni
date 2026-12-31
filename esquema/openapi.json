@@ -38,7 +38,7 @@
           "lectura"
         ],
         "summary": "Leer un DNI",
-        "description": "Lee el DNI de una o más fotos (JPG, PNG, WebP, HEIC) o un PDF escaneado. Frente y dorso pueden\nir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos.",
+        "description": "Lee el DNI de una o más fotos (JPG, PNG, WebP, HEIC) o un PDF escaneado. Frente y dorso pueden\nir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos. Con `recortes=1`\ntambién devuelve la tarjeta enderezada de cada lado y la cara del frente.",
         "operationId": "leer_v1_leer_post",
         "parameters": [
           {
@@ -49,6 +49,16 @@
               "type": "boolean",
               "default": false,
               "title": "Exhaustivo"
+            }
+          },
+          {
+            "name": "recortes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Recortes"
             }
           },
           {
@@ -481,6 +491,17 @@
             "type": "integer",
             "title": "Ms",
             "description": "Milisegundos que tardó la lectura."
+          },
+          "recortes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recortes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La tarjeta enderezada y la cara, si se pidieron."
           }
         },
         "type": "object",
@@ -499,6 +520,49 @@
         ],
         "title": "Lectura de un DNI argentino",
         "description": "Respuesta de POST /v1/leer y salida de la CLI `lector-dni`."
+      },
+      "Recortes": {
+        "properties": {
+          "frente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frente",
+            "description": "El frente enderezado y derecho (1600 × 1009)."
+          },
+          "dorso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dorso",
+            "description": "El dorso enderezado y derecho."
+          },
+          "cara": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cara",
+            "description": "La foto de la persona, recortada del frente (3:4)."
+          }
+        },
+        "type": "object",
+        "title": "Recortes",
+        "description": "Sólo si se piden (?recortes=1). JPEG en data URL («data:image/jpeg;base64,…»)."
       },
       "Salud": {
         "properties": {
@@ -665,6 +729,12 @@
             "default": false,
             "description": "Leer también el texto impreso del frente para cruzarlo.",
             "title": "Exhaustivo",
+            "type": "boolean"
+          },
+          "recortes": {
+            "default": false,
+            "description": "Devolver la tarjeta enderezada y la cara del frente.",
+            "title": "Recortes",
             "type": "boolean"
           }
         },

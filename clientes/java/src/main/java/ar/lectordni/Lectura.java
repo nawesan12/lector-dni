@@ -26,6 +26,18 @@ public class Lectura {
     public List<Aviso> avisos = new ArrayList<>();
     /** Milisegundos que tardó la lectura. */
     public int ms;
+    /** Sólo si se pidieron: JPEG en data URL ("data:image/jpeg;base64,…"). Si no, null. */
+    public Recortes recortes;
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Recortes {
+        /** El frente enderezado y derecho. */
+        public String frente;
+        /** El dorso enderezado y derecho. */
+        public String dorso;
+        /** La foto de la persona, recortada del frente (3:4). */
+        public String cara;
+    }
 
     /** ¿Trae este aviso? (p. ej. "fuentes_no_coinciden"). */
     public boolean tiene(String codigo) {

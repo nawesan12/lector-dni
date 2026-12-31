@@ -23,12 +23,14 @@ end
 class PruebaLector < Minitest::Test
   def test_lee
     url, cola = falso(200, '{"ok":true,"confianza":"alta","datos":{"numero":"30123456"},"edad":41,' \
-                           '"avisos":[{"codigo":"reflejo","mensaje":"x"}]}')
-    l = LectorDni::Cliente.new(url, token: "secreto").leer("%PDF-1", frente: "\xFF\xD8".b, dorso: "x", exhaustivo: true)
+                           '"avisos":[{"codigo":"reflejo","mensaje":"x"}],"recortes":{"cara":"data:image/jpeg;base64,/9j/"}}')
+    l = LectorDni::Cliente.new(url, token: "secreto").leer("%PDF-1", frente: "\xFF\xD8".b, dorso: "x", exhaustivo: true, recortes: true)
     assert l.ok? && l.al_menos?(:media) && l.tiene?("reflejo") && !l.tiene?("dni_vencido")
     assert_equal ["30123456", "", 41], [l.datos.numero, l.datos.apellido, l.edad]
     p = cola.pop
-    assert p.start_with?("POST /v1/leer?exhaustivo=1 ")
+    assert p.start_with?("POST /v1/leer?exhaustivo=1&recortes=1 ")
+    assert_equal "\xFF\xD8\xFF".b, l.recorte(:cara)
+    assert_nil l.recorte("dorso")
     assert_match(/Authorization: Bearer secreto/i, p)
     ['name="frente"', 'name="dorso"', 'name="fotos"', "application/pdf"].each { |x| assert_includes p, x }
   end

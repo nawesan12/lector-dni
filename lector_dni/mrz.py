@@ -68,6 +68,7 @@ class MRZ:
     campos: dict[str, str] = field(default_factory=dict)
     campos_sust: dict[str, int] = field(default_factory=dict)
     textos: list[str] = field(default_factory=list)  # lo que devolvió el OCR (para buscar el CUIL)
+    giro: int | None = None  # 0 o 180 si se leyó sobre la tarjeta recortada (para enderezar el recorte)
 
     @property
     def valido(self) -> bool:

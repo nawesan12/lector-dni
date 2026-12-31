@@ -147,3 +147,30 @@ def test_pdf_escaneado(tarjetas):
 def test_pdf_roto():
     r = _leer(b"%PDF-1.4 esto no es un pdf")
     assert not r.ok and any(a.codigo == "imagen_invalida" for a in r.avisos)
+
+
+def _desde_data_url(url):
+    import base64
+
+    import numpy as np
+    assert url.startswith("data:image/jpeg;base64,")
+    return cv2.imdecode(np.frombuffer(base64.b64decode(url.split(",", 1)[1]), np.uint8), cv2.IMREAD_COLOR)
+
+
+@necesita_ocr
+def test_recortes_derechos(tarjetas):
+    f, d = tarjetas
+    r = _leer(s.foto(f, giro=181, semilla=31), s.foto(d, giro=178, semilla=32), recortes=True)
+    assert r.confianza == "alta" and set(r.recortes) == {"frente", "dorso"}  # el sintético no tiene cara
+    frente, dorso = _desde_data_url(r.recortes["frente"]), _desde_data_url(r.recortes["dorso"])
+    assert frente.shape[:2] == (1009, 1600) and dorso.shape[:2] == (1009, 1600)
+    # Derechos: se parecen más a la tarjeta original que a la tarjeta dada vuelta.
+    for recorte, original in ((frente, f), (dorso, d)):
+        chico = lambda x: cv2.resize(cv2.cvtColor(x, cv2.COLOR_BGR2GRAY), (160, 101)).astype(float)
+        a, o = chico(recorte), chico(original)
+        assert abs(a - o).mean() < abs(a - o[::-1, ::-1]).mean()
+
+
+def test_sin_recortes_por_defecto(tarjetas):
+    f, _ = tarjetas
+    assert _leer(s.foto(f, semilla=33)).recortes is None

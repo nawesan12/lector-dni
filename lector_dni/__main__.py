@@ -1,6 +1,8 @@
 """Uso:
 
-    lector-dni frente.jpg dorso.jpg [--exhaustivo]     imprime la lectura en JSON
+    lector-dni frente.jpg dorso.jpg [--exhaustivo] [--recortes CARPETA]
+                                                       imprime la lectura en JSON; con --recortes guarda
+                                                       frente.jpg, dorso.jpg y cara.jpg enderezados
     lector-dni servir [--puerto 8080] [--host 127.0.0.1] [--abrir]
                                                        API + mini web para probarlo en el navegador
 
@@ -21,6 +23,8 @@ def leer(argv: list[str]) -> int:
                                        "una mini web para probarlo en el navegador.")
     p.add_argument("fotos", nargs="+", help="fotos del frente y/o el dorso, en cualquier orden")
     p.add_argument("--exhaustivo", action="store_true", help="leer también el texto del frente para cruzarlo")
+    p.add_argument("--recortes", metavar="CARPETA",
+                   help="guardar ahí la tarjeta enderezada (frente.jpg, dorso.jpg) y la cara (cara.jpg)")
     a = p.parse_args(argv)
     try:
         fotos = []
@@ -33,8 +37,23 @@ def leer(argv: list[str]) -> int:
     except OSError as e:
         print(f"no se pudo abrir {e.filename}: {e.strerror}", file=sys.stderr)
         return 2
-    r = lector.leer(fotos, exhaustivo=a.exhaustivo)
-    json.dump(r.a_dict(), sys.stdout, ensure_ascii=False, indent=2)
+    r = lector.leer(fotos, exhaustivo=a.exhaustivo, recortes=bool(a.recortes))
+    salida = r.a_dict()
+    if a.recortes:
+        import base64
+        from pathlib import Path
+
+        carpeta = Path(a.recortes)
+        try:
+            carpeta.mkdir(parents=True, exist_ok=True)
+            for nombre, url in (r.recortes or {}).items():
+                ruta = carpeta / f"{nombre}.jpg"
+                ruta.write_bytes(base64.b64decode(url.split(",", 1)[1]))
+                salida["recortes"][nombre] = str(ruta)  # en el JSON, la ruta en vez de la imagen
+        except OSError as e:
+            print(f"no se pudieron guardar los recortes: {e}", file=sys.stderr)
+            return 2
+    json.dump(salida, sys.stdout, ensure_ascii=False, indent=2)
     print()
     return 0 if r.ok else 1
 

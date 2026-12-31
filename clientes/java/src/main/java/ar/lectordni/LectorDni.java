@@ -86,6 +86,14 @@ public final class LectorDni {
 
     /** @param exhaustivo leer también el texto impreso del frente para cruzarlo (más lento) */
     public Lectura leer(List<Foto> fotos, boolean exhaustivo) throws IOException, InterruptedException {
+        return leer(fotos, exhaustivo, false);
+    }
+
+    /**
+     * @param exhaustivo leer también el texto impreso del frente para cruzarlo (más lento)
+     * @param recortes devolver también la tarjeta enderezada y la cara ({@link Lectura#recortes})
+     */
+    public Lectura leer(List<Foto> fotos, boolean exhaustivo, boolean recortes) throws IOException, InterruptedException {
         if (fotos.isEmpty()) throw new IllegalArgumentException("Mandá al menos una foto.");
         String limite = "----lectordni" + UUID.randomUUID();
         ByteArrayOutputStream cuerpo = new ByteArrayOutputStream();
@@ -98,7 +106,7 @@ public final class LectorDni {
         }
         cuerpo.write(("--" + limite + "--\r\n").getBytes(StandardCharsets.UTF_8));
 
-        HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(base + "/v1/leer" + (exhaustivo ? "?exhaustivo=1" : "")))
+        HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(base + "/v1/leer" + consulta(exhaustivo, recortes)))
                 .timeout(espera)
                 .header("Content-Type", "multipart/form-data; boundary=" + limite)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpo.toByteArray()));
@@ -119,5 +127,11 @@ public final class LectorDni {
             // cuerpo que no es JSON: queda el mensaje genérico
         }
         return new LectorDniException(r.statusCode(), codigo, mensaje);
+    }
+
+    private static String consulta(boolean exhaustivo, boolean recortes) {
+        if (exhaustivo && recortes) return "?exhaustivo=1&recortes=1";
+        if (exhaustivo) return "?exhaustivo=1";
+        return recortes ? "?recortes=1" : "";
     }
 }

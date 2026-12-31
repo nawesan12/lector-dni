@@ -49,11 +49,12 @@ public final class LectorDNI: @unchecked Sendable {
     }
 
     /// Lee el DNI de una o más fotos (frente y dorso en cualquier orden; alcanza con una).
-    public func leer(_ fotos: Foto..., exhaustivo: Bool = false) async throws -> Lectura {
-        try await leer(fotos, exhaustivo: exhaustivo)
+    /// `recortes`: devolver también la tarjeta enderezada y la cara (`Lectura.recortes`).
+    public func leer(_ fotos: Foto..., exhaustivo: Bool = false, recortes: Bool = false) async throws -> Lectura {
+        try await leer(fotos, exhaustivo: exhaustivo, recortes: recortes)
     }
 
-    public func leer(_ fotos: [Foto], exhaustivo: Bool = false) async throws -> Lectura {
+    public func leer(_ fotos: [Foto], exhaustivo: Bool = false, recortes: Bool = false) async throws -> Lectura {
         guard !fotos.isEmpty else {
             throw ErrorLector(estado: 0, codigo: "sin_fotos", mensaje: "Mandá al menos una foto.")
         }
@@ -69,7 +70,10 @@ public final class LectorDNI: @unchecked Sendable {
         cuerpo.append("--\(limite)--\r\n")
 
         var comp = URLComponents(url: url.appendingPathComponent("v1/leer"), resolvingAgainstBaseURL: false)!
-        if exhaustivo { comp.queryItems = [URLQueryItem(name: "exhaustivo", value: "1")] }
+        var q: [URLQueryItem] = []
+        if exhaustivo { q.append(URLQueryItem(name: "exhaustivo", value: "1")) }
+        if recortes { q.append(URLQueryItem(name: "recortes", value: "1")) }
+        if !q.isEmpty { comp.queryItems = q }
         var pedido = URLRequest(url: comp.url!)
         pedido.httpMethod = "POST"
         pedido.setValue("multipart/form-data; boundary=\(limite)", forHTTPHeaderField: "Content-Type")

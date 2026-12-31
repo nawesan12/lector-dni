@@ -179,6 +179,52 @@
       "title": "Imagen",
       "type": "object"
     },
+    "Recortes": {
+      "description": "Sólo si se piden (?recortes=1). JPEG en data URL («data:image/jpeg;base64,…»).",
+      "properties": {
+        "frente": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "El frente enderezado y derecho (1600 × 1009).",
+          "title": "Frente"
+        },
+        "dorso": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "El dorso enderezado y derecho.",
+          "title": "Dorso"
+        },
+        "cara": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "La foto de la persona, recortada del frente (3:4).",
+          "title": "Cara"
+        }
+      },
+      "title": "Recortes",
+      "type": "object"
+    },
     "Verificaciones": {
       "properties": {
         "pdf417": {
@@ -316,6 +362,18 @@
       "description": "Milisegundos que tardó la lectura.",
       "title": "Ms",
       "type": "integer"
+    },
+    "recortes": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Recortes"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "La tarjeta enderezada y la cara, si se pidieron."
     }
   },
   "required": [

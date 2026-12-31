@@ -64,6 +64,7 @@ class Lectura:
     imagenes: list[InfoImagen] = field(default_factory=list)
     avisos: list[Aviso] = field(default_factory=list)
     ms: int = 0
+    recortes: dict[str, str] | None = None  # frente, dorso y cara como data URL JPEG (si se piden)
 
     def a_dict(self) -> dict:
         return asdict(self)
@@ -229,12 +230,13 @@ def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy:
              reloj: _Reloj = _SIN_RELOJ) -> mrz_mod.MRZ | None:
     mejor = None
 
-    def probar(recorte):
+    def probar(recorte, giro=None):
         nonlocal mejor
         if recorte is None or recorte.size == 0 or not reloj.queda():
             return False
         m = _ocr_mrz(recorte, hoy, reloj)
         if m and (mejor is None or m.puntaje > mejor.puntaje):
+            m.giro = giro
             mejor = m
         return bool(mejor and mejor.valido)
 
@@ -242,7 +244,7 @@ def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy:
     for grados in (0, 180):
         t = imagen.rotar(base, grados)
         h = t.shape[0]
-        if probar(t[round(h * 0.58):, :]):  # la MRZ ocupa el 40 % de abajo de la tarjeta
+        if probar(t[round(h * 0.58):, :], grados):  # la MRZ ocupa el 40 % de abajo de la tarjeta
             return mejor
     # Sin tarjeta recortada (mucho fondo, foto torcida): buscar la franja en la foto entera.
     for banda in _bandas_mrz(imagen.gris(img)):
@@ -306,10 +308,11 @@ def _fmt(v) -> str:
 
 
 def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = None,
-         presupuesto: float | None = None) -> Lectura:
+         presupuesto: float | None = None, recortes: bool = False) -> Lectura:
     """Lee el DNI de las fotos (frente y dorso en cualquier orden; también sirve una sola). Acepta
     JPG, PNG, WebP, HEIC y PDF; una foto o página puede traer las dos caras. `presupuesto`: segundos
-    máximos para el OCR (por defecto LECTOR_DNI_PRESUPUESTO, 12)."""
+    máximos para el OCR (por defecto LECTOR_DNI_PRESUPUESTO, 12). `recortes`: devolver también la
+    tarjeta enderezada de cada lado y la cara del frente (JPEG en data URL)."""
     inicio = time.monotonic()
     reloj = _Reloj(PRESUPUESTO if presupuesto is None else presupuesto)
     hoy = hoy or date.today()
@@ -392,6 +395,8 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
         lectura_mrz.textos += leer_franja_cuil(dorso.tarjeta, dorso.encontrada)
 
     _combinar(out, codigo, lectura_mrz, texto, hoy)
+    if recortes:
+        out.recortes = _recortes(unidades, dorso, lectura_mrz)
     if codigo is None and unidades and all(u.lado == "dorso" for u in unidades):
         for a in out.avisos:
             if a.codigo == "sin_pdf417":
@@ -406,6 +411,23 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
     if reloj.agotado:
         out.avisar("tiempo_agotado", "La lectura llegó al tope de tiempo: probá con fotos más nítidas.")
     out.ms = round((time.monotonic() - inicio) * 1000)
+    return out
+
+
+def _recortes(unidades: list[_Unidad], dorso: _Unidad | None, m) -> dict[str, str]:
+    from . import recortes as rec  # carga el modelo de caras sólo si se usa
+
+    out: dict[str, str] = {}
+    frente = next((u for u in unidades if u.lado == "frente" and u.encontrada), None)
+    frente = frente or next((u for u in unidades if u.lado == "frente"), None)
+    if frente is not None:
+        giro, c = rec.cara(frente.tarjeta)
+        if frente.encontrada:
+            out["frente"] = rec.data_url(imagen.rotar(frente.tarjeta, giro))
+        if c is not None:
+            out["cara"] = rec.data_url(c, 90)
+    if dorso is not None and dorso.encontrada:
+        out["dorso"] = rec.data_url(imagen.rotar(dorso.tarjeta, (m.giro or 0) if m else 0))
     return out
 
 

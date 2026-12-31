@@ -50,6 +50,8 @@ export interface Lectura {
 	}[];
 	avisos: { codigo: CodigoAviso; mensaje: string }[];
 	ms: number;
+	/** Sólo con `recortes: true`: JPEG en data URL («data:image/jpeg;base64,…»). */
+	recortes?: { frente?: string | null; dorso?: string | null; cara?: string | null } | null;
 }
 
 export type Foto = Blob | ArrayBuffer | ArrayBufferView;
@@ -61,7 +63,7 @@ export class ErrorLector extends Error {
 }
 
 export interface Lector {
-	leer(fotos: { frente?: Foto; dorso?: Foto } | Foto[], opc?: { exhaustivo?: boolean; signal?: AbortSignal }): Promise<Lectura>;
+	leer(fotos: { frente?: Foto; dorso?: Foto } | Foto[], opc?: { exhaustivo?: boolean; recortes?: boolean; signal?: AbortSignal }): Promise<Lectura>;
 	salud(): Promise<{ ok: boolean; version: string; tesseract: boolean; idiomas: string[] }>;
 }
 

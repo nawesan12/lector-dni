@@ -40,14 +40,17 @@ class Pruebas(unittest.TestCase):
     def test_lee(self):
         _Falso.respuesta = (200, {"ok": True, "confianza": "alta", "datos": {"numero": "30123456", "extra": 1},
                                   "edad": 41, "avisos": [{"codigo": "reflejo", "mensaje": "x"}],
-                                  "imagenes": [{"indice": 0, "lado": "frente", "nuevo": True}]})
+                                  "imagenes": [{"indice": 0, "lado": "frente", "nuevo": True}],
+                                  "recortes": {"cara": "data:image/jpeg;base64,/9j/"}})
         l = Lector(self.url, token="secreto").leer(b"%PDF-1", frente=b"\xff\xd8", dorso=b"\x89PNG\r\n\x1a\nx",
-                                                    exhaustivo=True)
+                                                    exhaustivo=True, recortes=True)
         self.assertTrue(l.ok and l.al_menos("media") and l.tiene("reflejo") and not l.tiene("dni_vencido"))
         self.assertEqual((l.datos.numero, l.datos.apellido, l.edad), ("30123456", "", 41))
         self.assertEqual(l.imagenes[0].lado, "frente")
         u = _Falso.ultimo
-        self.assertEqual(u["ruta"], "/v1/leer?exhaustivo=1")
+        self.assertEqual(u["ruta"], "/v1/leer?exhaustivo=1&recortes=1")
+        self.assertEqual(l.recorte("cara"), b"\xff\xd8\xff")
+        self.assertIsNone(l.recorte("dorso"))
         self.assertEqual(u["auth"], "Bearer secreto")
         for parte in ('name="frente"', 'name="dorso"', 'name="fotos"', "image/png", "application/pdf"):
             self.assertIn(parte, u["cuerpo"])

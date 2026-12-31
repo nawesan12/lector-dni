@@ -20,6 +20,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	neturl "net/url"
 	"os/exec"
 	"strings"
 	"time"
@@ -38,6 +39,20 @@ type Lectura struct {
 	Imagenes       []Imagen          `json:"imagenes"`
 	Avisos         []Aviso           `json:"avisos"`
 	MS             int               `json:"ms"`
+	Recortes       *Recortes         `json:"recortes"` // sólo con Opciones.Recortes
+}
+
+// Recortes: la tarjeta enderezada de cada lado y la cara del frente, como data URL JPEG.
+type Recortes struct {
+	Frente string `json:"frente"`
+	Dorso  string `json:"dorso"`
+	Cara   string `json:"cara"` // la foto de la persona (3:4)
+}
+
+// Opciones de la lectura.
+type Opciones struct {
+	Exhaustivo bool // leer también el texto del frente para cruzarlo (más lento)
+	Recortes   bool // devolver la tarjeta enderezada y la cara
 }
 
 // Datos del DNI. Las fechas van como AAAA-MM-DD; lo que no se leyó, vacío.
@@ -120,15 +135,20 @@ func Nuevo(url, token string) *Cliente {
 
 // Leer manda las fotos (frente y dorso en cualquier orden; alcanza con una).
 func (c *Cliente) Leer(ctx context.Context, fotos ...Foto) (*Lectura, error) {
-	return c.leer(ctx, false, fotos)
+	return c.leer(ctx, Opciones{}, fotos)
+}
+
+// LeerCon lee con opciones (exhaustivo, recortes).
+func (c *Cliente) LeerCon(ctx context.Context, o Opciones, fotos ...Foto) (*Lectura, error) {
+	return c.leer(ctx, o, fotos)
 }
 
 // LeerExhaustivo además lee el texto del frente para cruzarlo (más lento).
 func (c *Cliente) LeerExhaustivo(ctx context.Context, fotos ...Foto) (*Lectura, error) {
-	return c.leer(ctx, true, fotos)
+	return c.leer(ctx, Opciones{Exhaustivo: true}, fotos)
 }
 
-func (c *Cliente) leer(ctx context.Context, exhaustivo bool, fotos []Foto) (*Lectura, error) {
+func (c *Cliente) leer(ctx context.Context, o Opciones, fotos []Foto) (*Lectura, error) {
 	if len(fotos) == 0 {
 		return nil, errors.New("lector-dni: mandá al menos una foto")
 	}
@@ -150,9 +170,16 @@ func (c *Cliente) leer(ctx context.Context, exhaustivo bool, fotos []Foto) (*Lec
 	if err := w.Close(); err != nil {
 		return nil, err
 	}
+	q := neturl.Values{}
+	if o.Exhaustivo {
+		q.Set("exhaustivo", "1")
+	}
+	if o.Recortes {
+		q.Set("recortes", "1")
+	}
 	url := c.URL + "/v1/leer"
-	if exhaustivo {
-		url += "?exhaustivo=1"
+	if len(q) > 0 {
+		url += "?" + q.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &cuerpo)
 	if err != nil {

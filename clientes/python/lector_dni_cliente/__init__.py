@@ -93,6 +93,7 @@ class Lectura:
     imagenes: list = field(default_factory=list)
     avisos: list = field(default_factory=list)
     ms: int = 0
+    recortes: dict | None = None  # frente, dorso y cara como data URL JPEG (si se pidieron)
     crudo: dict = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
@@ -104,12 +105,18 @@ class Lectura:
             verificaciones=_armar(Verificaciones, d.get("verificaciones")),
             imagenes=[_armar(Imagen, i) for i in d.get("imagenes") or []],
             avisos=[_armar(Aviso, a) for a in d.get("avisos") or []],
-            ms=int(d.get("ms") or 0), crudo=d,
+            ms=int(d.get("ms") or 0), recortes=d.get("recortes"), crudo=d,
         )
 
     def tiene(self, codigo: str) -> bool:
         """Si la lectura trae el aviso (p. ej. "fuentes_no_coinciden")."""
         return any(a.codigo == codigo for a in self.avisos)
+
+    def recorte(self, nombre: str) -> bytes | None:
+        """Los bytes JPEG de un recorte: "frente", "dorso" o "cara"."""
+        import base64
+        url = (self.recortes or {}).get(nombre)
+        return base64.b64decode(url.split(",", 1)[1]) if url else None
 
     def al_menos(self, confianza: Confianza) -> bool:
         return ORDEN_CONFIANZA.get(self.confianza, 0) >= ORDEN_CONFIANZA[confianza]
@@ -148,8 +155,9 @@ class Lector:
         self.url, self.token, self.espera = url.rstrip("/"), token or None, espera
 
     def leer(self, *fotos: Foto, frente: Foto | None = None, dorso: Foto | None = None,
-             exhaustivo: bool = False) -> Lectura:
-        """Fotos (bytes o rutas) en cualquier orden, o `frente=`/`dorso=`. JPG, PNG, WebP, HEIC o PDF."""
+             exhaustivo: bool = False, recortes: bool = False) -> Lectura:
+        """Fotos (bytes o rutas) en cualquier orden, o `frente=`/`dorso=`. JPG, PNG, WebP, HEIC o PDF.
+        `recortes=True` devuelve también la tarjeta enderezada y la cara (ver `recorte()`)."""
         partes = [("frente", frente), ("dorso", dorso)] + [("fotos", f) for f in fotos]
         partes = [(c, _bytes(f)) for c, f in partes if f is not None]
         if not partes:
@@ -166,7 +174,8 @@ class Lector:
                      "User-Agent": f"lector-dni-cliente-python/{__version__}"}
         if self.token:
             cabeceras["Authorization"] = f"Bearer {self.token}"
-        url = self.url + "/v1/leer" + ("?exhaustivo=1" if exhaustivo else "")
+        q = "&".join(p for si, p in ((exhaustivo, "exhaustivo=1"), (recortes, "recortes=1")) if si)
+        url = self.url + "/v1/leer" + ("?" + q if q else "")
         pedido = urllib.request.Request(url, data=bytes(cuerpo), headers=cabeceras, method="POST")
         try:
             with urllib.request.urlopen(pedido, timeout=self.espera) as r:

@@ -58,6 +58,13 @@ class Aviso(BaseModel):
     mensaje: str
 
 
+class Recortes(BaseModel):
+    """Sólo si se piden (?recortes=1). JPEG en data URL («data:image/jpeg;base64,…»)."""
+    frente: str | None = Field(None, description="El frente enderezado y derecho (1600 × 1009).")
+    dorso: str | None = Field(None, description="El dorso enderezado y derecho.")
+    cara: str | None = Field(None, description="La foto de la persona, recortada del frente (3:4).")
+
+
 class Lectura(BaseModel):
     """Respuesta de POST /v1/leer y salida de la CLI `lector-dni`."""
     model_config = ConfigDict(title="Lectura de un DNI argentino")
@@ -75,6 +82,7 @@ class Lectura(BaseModel):
     imagenes: list[Imagen]
     avisos: list[Aviso]
     ms: int = Field(description="Milisegundos que tardó la lectura.")
+    recortes: Recortes | None = Field(None, description="La tarjeta enderezada y la cara, si se pidieron.")
 
 
 class PedidoBase64(BaseModel):
@@ -83,6 +91,7 @@ class PedidoBase64(BaseModel):
     dorso: str | None = None
     fotos: list[str] = Field(default_factory=list, description="Fotos en cualquier orden.")
     exhaustivo: bool = Field(False, description="Leer también el texto impreso del frente para cruzarlo.")
+    recortes: bool = Field(False, description="Devolver la tarjeta enderezada y la cara del frente.")
 
 
 class Error(BaseModel):

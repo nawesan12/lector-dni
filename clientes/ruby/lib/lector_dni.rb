@@ -39,7 +39,7 @@ module LectorDni
   # Respuesta de POST /v1/leer. +crudo+ es el JSON (Hash) tal cual vino.
   class Lectura
     attr_reader :confianza, :datos, :fuentes, :edad, :vencido, :formato, :verificaciones, :imagenes, :avisos, :ms,
-                :crudo
+                :crudo, :recortes
 
     def initialize(h)
       @crudo = h
@@ -54,6 +54,7 @@ module LectorDni
       @imagenes = h["imagenes"] || []
       @avisos = (h["avisos"] || []).map { |a| Aviso.new(a["codigo"], a["mensaje"]) }
       @ms = h["ms"].to_i
+      @recortes = h["recortes"] # frente, dorso y cara como data URL JPEG (si se pidieron)
     end
 
     def ok?
@@ -63,6 +64,12 @@ module LectorDni
     # Si la lectura trae el aviso (p. ej. "fuentes_no_coinciden").
     def tiene?(codigo)
       @avisos.any? { |a| a.codigo == codigo }
+    end
+
+    # Los bytes JPEG de un recorte: "frente", "dorso" o "cara".
+    def recorte(nombre)
+      url = (@recortes || {})[nombre.to_s]
+      url && url.split(",", 2)[1].unpack1("m")
     end
 
     def al_menos?(confianza)
@@ -79,7 +86,7 @@ module LectorDni
     end
 
     # Fotos (bytes) en cualquier orden, o frente:/dorso:. JPG, PNG, WebP, HEIC o PDF.
-    def leer(*fotos, frente: nil, dorso: nil, exhaustivo: false)
+    def leer(*fotos, frente: nil, dorso: nil, exhaustivo: false, recortes: false)
       partes = [["frente", frente], ["dorso", dorso]] + fotos.map { |f| ["fotos", f] }
       partes.reject! { |_, f| f.nil? }
       raise Error.new(0, "sin_fotos", "Mandá al menos una foto.") if partes.empty?
@@ -94,7 +101,8 @@ module LectorDni
       end
       cuerpo << "--#{limite}--\r\n".b
 
-      uri = URI("#{@url}/v1/leer#{exhaustivo ? '?exhaustivo=1' : ''}")
+      q = [("exhaustivo=1" if exhaustivo), ("recortes=1" if recortes)].compact.join("&")
+      uri = URI("#{@url}/v1/leer#{q.empty? ? '' : "?#{q}"}")
       pedido = Net::HTTP::Post.new(uri)
       pedido["Content-Type"] = "multipart/form-data; boundary=#{limite}"
       pedido["Accept"] = "application/json"

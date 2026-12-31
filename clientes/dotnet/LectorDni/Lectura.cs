@@ -31,6 +31,9 @@ public sealed class Lectura
     /// <summary>Milisegundos que tardó la lectura.</summary>
     [JsonPropertyName("ms")] public int Ms { get; set; }
 
+    /// <summary>Sólo si se pidieron: JPEG en data URL ("data:image/jpeg;base64,…"). Si no, null.</summary>
+    [JsonPropertyName("recortes")] public Recortes? Recortes { get; set; }
+
     /// <summary>Confianza alta: dos fuentes independientes coinciden.</summary>
     [JsonIgnore] public bool EsConfiable => Confianza == "alta";
 
@@ -83,4 +86,13 @@ public sealed class Aviso
 {
     [JsonPropertyName("codigo")] public string Codigo { get; set; } = "";
     [JsonPropertyName("mensaje")] public string Mensaje { get; set; } = "";
+}
+
+/// <summary>La tarjeta enderezada de cada lado y la cara del frente, como data URL JPEG.</summary>
+public sealed class Recortes
+{
+    [JsonPropertyName("frente")] public string? Frente { get; set; }
+    [JsonPropertyName("dorso")] public string? Dorso { get; set; }
+    /// <summary>La foto de la persona, recortada del frente (3:4).</summary>
+    [JsonPropertyName("cara")] public string? Cara { get; set; }
 }

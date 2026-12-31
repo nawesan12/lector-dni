@@ -18,6 +18,8 @@ public struct Lectura: Decodable, Sendable {
     public let avisos: [Aviso]
     /// Milisegundos que tardó la lectura.
     public let ms: Int
+    /// Sólo si se pidieron (`recortes: true`).
+    public let recortes: Recortes?
 
     /// Si la lectura trae el aviso (p. ej. `"fuentes_no_coinciden"`).
     public func tiene(_ codigo: String) -> Bool { avisos.contains { $0.codigo == codigo } }
@@ -35,10 +37,11 @@ public struct Lectura: Decodable, Sendable {
         imagenes = try c.decodeIfPresent([Imagen].self, forKey: .imagenes) ?? []
         avisos = try c.decodeIfPresent([Aviso].self, forKey: .avisos) ?? []
         ms = try c.decodeIfPresent(Int.self, forKey: .ms) ?? 0
+        recortes = try c.decodeIfPresent(Recortes.self, forKey: .recortes)
     }
 
     private enum Claves: String, CodingKey {
-        case ok, confianza, datos, fuentes, edad, vencido, formato, verificaciones, imagenes, avisos, ms
+        case ok, confianza, datos, fuentes, edad, vencido, formato, verificaciones, imagenes, avisos, ms, recortes
     }
 }
 
@@ -132,4 +135,18 @@ public struct Aviso: Decodable, Sendable {
     public let codigo: String
     /// Explicación en castellano, para mostrar.
     public let mensaje: String
+}
+
+/// La tarjeta enderezada de cada lado y la cara del frente, como data URL JPEG.
+public struct Recortes: Decodable, Sendable {
+    public let frente: String?
+    public let dorso: String?
+    /// La foto de la persona (3:4).
+    public let cara: String?
+
+    /// Los bytes JPEG de un recorte (para `UIImage(data:)`).
+    public static func datos(_ dataURL: String?) -> Data? {
+        guard let dataURL, let coma = dataURL.firstIndex(of: ",") else { return nil }
+        return Data(base64Encoded: String(dataURL[dataURL.index(after: coma)...]))
+    }
 }

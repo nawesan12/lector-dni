@@ -102,6 +102,11 @@
   .chequeo { font-size: 13px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--linea); background: var(--hoja); }
   .chequeo.si { border-color: transparent; background: var(--alta-f); color: var(--alta); }
   .chequeo.no { color: var(--suave); }
+  .recortes { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 8fr) minmax(0, 8fr); gap: 12px; align-items: start; }
+  .recortes figure { margin: 0; }
+  .recortes img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--linea); background: var(--hoja); }
+  .recortes figcaption { font-size: 12px; color: var(--suave); margin-top: 6px; }
+  @media (max-width: 560px) { .recortes { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } .recortes figure.cara { grid-row: span 2; } }
   .fotos { display: grid; gap: 8px; }
   .foto { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--suave); background: var(--hoja); border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; }
   .foto b { color: var(--tinta); }
@@ -171,6 +176,10 @@
     </div>
     <h2>Verificaciones</h2>
     <div class="chequeos" id="r-chequeos"></div>
+    <div id="r-recortes-bloque" hidden>
+      <h2>Recortes</h2>
+      <div class="recortes" id="r-recortes"></div>
+    </div>
     <h2>Fotos</h2>
     <div class="fotos" id="r-fotos"></div>
     <details>
@@ -251,7 +260,7 @@ form.addEventListener('submit', async (e) => {
   const datos = new FormData();
   if (fotos.frente) datos.append('frente', fotos.frente);
   if (fotos.dorso) datos.append('dorso', fotos.dorso);
-  const exhaustivo = form.exhaustivo.checked ? '?exhaustivo=1' : '';
+  const exhaustivo = '?recortes=1' + (form.exhaustivo.checked ? '&exhaustivo=1' : '');
   const token = $('#token input').value.trim();
   const estado = $('#estado');
   estado.className = 'estado';
@@ -362,7 +371,28 @@ function mostrar(l) {
     if (et && det && det !== 'desconocido' && det !== lado) et.textContent = det === 'frente' ? 'Es el frente' : 'Es el dorso';
   });
 
-  $('#r-json').textContent = JSON.stringify(l, null, 2);
+  const rec = l.recortes || {};
+  const cont = $('#r-recortes');
+  cont.replaceChildren();
+  for (const [k, titulo] of [['cara', 'Cara'], ['frente', 'Frente enderezado'], ['dorso', 'Dorso enderezado']]) {
+    if (!rec[k]) continue;
+    const fig = document.createElement('figure');
+    fig.className = k;
+    const img = document.createElement('img');
+    img.src = rec[k]; img.alt = titulo; img.loading = 'lazy';
+    const cap = document.createElement('figcaption');
+    cap.textContent = titulo;
+    fig.append(img, cap);
+    cont.append(fig);
+  }
+  $('#r-recortes-bloque').hidden = !cont.children.length;
+
+  // En el JSON, las imágenes abreviadas (son largas).
+  const corto = structuredClone(l);
+  for (const k of Object.keys(corto.recortes || {})) {
+    if (corto.recortes[k]) corto.recortes[k] = `data:image/jpeg;base64,… (${Math.round(corto.recortes[k].length * 0.75 / 1024)} KB)`;
+  }
+  $('#r-json').textContent = JSON.stringify(corto, null, 2);
   $('#resultado').classList.add('visible');
   $('#resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }

@@ -37,6 +37,27 @@ pub struct Lectura {
     pub avisos: Vec<Aviso>,
     /// Milisegundos que tardó la lectura.
     pub ms: u64,
+    /// Sólo si se pidieron ([`Opciones::recortes`]).
+    pub recortes: Option<Recortes>,
+}
+
+/// La tarjeta enderezada de cada lado y la cara del frente, como data URL JPEG.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct Recortes {
+    pub frente: Option<String>,
+    pub dorso: Option<String>,
+    /// La foto de la persona (3:4).
+    pub cara: Option<String>,
+}
+
+/// Opciones de la lectura.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Opciones {
+    /// Leer también el texto del frente para cruzarlo (más lento).
+    pub exhaustivo: bool,
+    /// Devolver la tarjeta enderezada y la cara.
+    pub recortes: bool,
 }
 
 impl Lectura {
@@ -197,15 +218,20 @@ impl Lector {
 
     /// Lee el DNI (frente y dorso en cualquier orden; alcanza con una foto).
     pub async fn leer(&self, fotos: &[Foto]) -> Result<Lectura, Error> {
-        self.pedir(fotos, false).await
+        self.pedir(fotos, Opciones::default()).await
+    }
+
+    /// Con opciones (exhaustivo, recortes).
+    pub async fn leer_con(&self, fotos: &[Foto], opciones: Opciones) -> Result<Lectura, Error> {
+        self.pedir(fotos, opciones).await
     }
 
     /// Además lee el texto del frente para cruzarlo (más lento).
     pub async fn leer_exhaustivo(&self, fotos: &[Foto]) -> Result<Lectura, Error> {
-        self.pedir(fotos, true).await
+        self.pedir(fotos, Opciones { exhaustivo: true, ..Default::default() }).await
     }
 
-    async fn pedir(&self, fotos: &[Foto], exhaustivo: bool) -> Result<Lectura, Error> {
+    async fn pedir(&self, fotos: &[Foto], o: Opciones) -> Result<Lectura, Error> {
         if fotos.is_empty() {
             return Err(Error::Api { estado: 0, codigo: "sin_fotos".into(), mensaje: "Mandá al menos una foto.".into() });
         }
@@ -218,8 +244,14 @@ impl Lector {
             form = form.part(f.campo, parte);
         }
         let mut url = format!("{}/v1/leer", self.url);
-        if exhaustivo {
-            url.push_str("?exhaustivo=1");
+        let q: Vec<&str> = [(o.exhaustivo, "exhaustivo=1"), (o.recortes, "recortes=1")]
+            .iter()
+            .filter(|(si, _)| *si)
+            .map(|(_, p)| *p)
+            .collect();
+        if !q.is_empty() {
+            url.push('?');
+            url.push_str(&q.join("&"));
         }
         let mut pedido = self.http.post(url).multipart(form);
         if let Some(t) = &self.token {

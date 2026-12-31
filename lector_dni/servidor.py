@@ -1,7 +1,8 @@
 """API HTTP del lector.
 
     POST /v1/leer      multipart: «frente» y/o «dorso», o una o más «fotos» (en cualquier orden), o
-                       JSON con las fotos en base64. ?exhaustivo=1 además lee el texto del frente.
+                       JSON con las fotos en base64. ?exhaustivo=1 además lee el texto del frente;
+                       ?recortes=1 devuelve la tarjeta enderezada y la cara.
     GET  /salud        estado y si Tesseract está instalado
     GET  /             mini web para probarlo desde el navegador o el celular
     GET  /docs         documentación interactiva (OpenAPI en /openapi.json)
@@ -117,7 +118,7 @@ def web():
     if SIN_WEB:
         raise ErrorApi("no_encontrado", "No hay nada acá.")
     return HTMLResponse(WEB, headers={
-        "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; style-src 'unsafe-inline'; "
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'unsafe-inline'; "
                                    "script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
 
@@ -148,7 +149,7 @@ def _de_base64(valor: str) -> bytes:
         raise ErrorApi("base64_invalido", "Una de las fotos no es base64 válido.") from e
 
 
-async def _fotos_del_pedido(request: Request) -> tuple[list[bytes], bool | None]:
+async def _fotos_del_pedido(request: Request) -> tuple[list[bytes], modelos.PedidoBase64 | None]:
     tipo = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if tipo == "application/json":
         try:
@@ -158,7 +159,7 @@ async def _fotos_del_pedido(request: Request) -> tuple[list[bytes], bool | None]
         valores = [x for x in (p.frente, p.dorso) if x] + p.fotos
         if len(valores) > MAX_FOTOS:
             raise ErrorApi("demasiadas_fotos", f"Hasta {MAX_FOTOS} fotos por pedido.")
-        return [_de_base64(x) for x in valores], p.exhaustivo
+        return [_de_base64(x) for x in valores], p
     if tipo in ("multipart/form-data", "application/x-www-form-urlencoded"):
         form = await request.form(max_files=MAX_FOTOS + 1, max_fields=10)
         # «frente», «dorso», «fotos», «foto» y también «fotos[0]», «fotos[]» (PHP, formularios HTML).
@@ -170,12 +171,12 @@ async def _fotos_del_pedido(request: Request) -> tuple[list[bytes], bool | None]
     raise ErrorApi("formato_no_soportado", "Mandá las fotos como multipart/form-data o JSON con base64.")
 
 
-def _leer_con_cupo(fotos: list[bytes], exhaustivo: bool) -> lector.Lectura:
+def _leer_con_cupo(fotos: list[bytes], exhaustivo: bool, recortes: bool) -> lector.Lectura:
     # Espera su turno en el hilo de trabajo, no en el event loop.
     if not _cupos.acquire(timeout=30):
         raise ErrorApi("ocupado", "Hay muchas lecturas en curso, probá de nuevo en un rato.")
     try:
-        return lector.leer(fotos, exhaustivo=exhaustivo)
+        return lector.leer(fotos, exhaustivo=exhaustivo, recortes=recortes)
     finally:
         _cupos.release()
 
@@ -202,13 +203,15 @@ _ERRORES = {c: {"model": modelos.Error} for c in sorted(set(CODIGOS.values()) - 
 
 @app.post("/v1/leer", dependencies=[Depends(_autorizar)], response_model=modelos.Lectura, tags=["lectura"],
           openapi_extra=_CUERPO, responses=_ERRORES, summary="Leer un DNI")
-async def leer(request: Request, exhaustivo: bool = False):
+async def leer(request: Request, exhaustivo: bool = False, recortes: bool = False):
     """Lee el DNI de una o más fotos (JPG, PNG, WebP, HEIC) o un PDF escaneado. Frente y dorso pueden
-    ir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos."""
-    fotos, exhaustivo_json = await _fotos_del_pedido(request)
+    ir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos. Con `recortes=1`
+    también devuelve la tarjeta enderezada de cada lado y la cara del frente."""
+    fotos, json_ = await _fotos_del_pedido(request)
     if not fotos:
         raise ErrorApi("sin_fotos", "Mandá al menos una foto («frente», «dorso» o «fotos»).")
-    r = await run_in_threadpool(_leer_con_cupo, fotos, exhaustivo or bool(exhaustivo_json))
+    r = await run_in_threadpool(_leer_con_cupo, fotos, exhaustivo or bool(json_ and json_.exhaustivo),
+                                recortes or bool(json_ and json_.recortes))
     log.info("lectura confianza=%s fuentes=%s ms=%d", r.confianza,
              ",".join(k for k, v in r.verificaciones.items() if v is True), r.ms)
     return JSONResponse(r.a_dict(), headers={"Cache-Control": "no-store"})

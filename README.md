@@ -64,6 +64,7 @@ al RENAPER. Te da los datos impresos bien leídos y te avisa si no cierran entre
 - **Un control de módulo 10 cierra de casualidad 1 de cada 10 veces.** Por eso un campo con más de 2
   letras convertidas a número no cuenta como verificado, y el número tiene que tener la forma del DNI
   (7 u 8 dígitos).
+- **Los recortes sólo salen si se piden**: son datos biométricos y pesan (~100 KB cada uno).
 - **Los nombres de la MRZ no tienen control**: si salen sólo de ahí, va el aviso `nombres_sin_verificar`.
 
 ## Cómo usarlo
@@ -83,6 +84,15 @@ curl -H 'Content-Type: application/json' \
   -d "{\"frente\": \"$(base64 < frente.jpg)\", \"dorso\": \"$(base64 < dorso.jpg)\"}" \
   http://localhost:8080/v1/leer
 ```
+
+**Opciones** (en la URL, o como campo en el JSON):
+
+- `?exhaustivo=1` además lee el texto impreso del frente para cruzarlo con el código (más lento).
+- `?recortes=1` devuelve también `recortes.frente` y `recortes.dorso` (la tarjeta enderezada y
+  derecha) y `recortes.cara` (la foto de la persona, 3:4), en JPEG como data URL. Sirve para guardar
+  una imagen limpia del documento o para comparar la cara con una selfie. La cara se busca con
+  [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), que viene
+  incluido. En la CLI: `lector-dni frente.jpg dorso.jpg --recortes carpeta/`.
 
 | Variable | Para qué | Por defecto |
 |---|---|---|
@@ -282,3 +292,6 @@ Si cambiás `lector_dni/modelos.py`, regenerá los esquemas con `python empaquet
 Código: MIT. El modelo `lector_dni/tessdata/ocrb.traineddata` es de
 [Shreeshrii/tessdata_ocrb](https://github.com/Shreeshrii/tessdata_ocrb), bajo Apache-2.0
 ([`LICENSE-ocrb`](lector_dni/tessdata/LICENSE-ocrb)).
+El modelo de caras `lector_dni/modelos_cv/yunet.onnx` es YuNet de
+[OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), bajo MIT
+([`LICENSE-yunet`](lector_dni/modelos_cv/LICENSE-yunet)).
