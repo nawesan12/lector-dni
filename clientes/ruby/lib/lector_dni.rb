@@ -11,7 +11,7 @@ require "uri"
 #   l = lector.leer(frente: File.binread("frente.jpg"), dorso: File.binread("dorso.jpg"))
 #   puts l.datos.numero if l.ok?
 module LectorDni
-  VERSION = "0.3.1"
+  VERSION = "0.3.2"
   ORDEN = { "nula" => 0, "baja" => 1, "media" => 2, "alta" => 3 }.freeze
 
   # Error de la API. +codigo+ es estable (token_invalido, sin_fotos, foto_muy_pesada, ocupado…).

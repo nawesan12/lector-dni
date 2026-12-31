@@ -3,6 +3,11 @@
 El formato de la respuesta sólo suma campos entre versiones: lo que ya existe no cambia de nombre ni
 de tipo. Los clientes ignoran los campos que no conocen.
 
+## 0.3.2
+
+- CUIL: se busca en una franja más amplia del dorso, para tarjetas con el CUIL más arriba de lo habitual.
+- Documentación nueva en https://nawesan12.github.io/lector-dni/.
+
 ## 0.3.1
 
 - Cliente Java: vuelve a compilar en JitPack (su Maven es más viejo que el que pedía el plugin del compilador).

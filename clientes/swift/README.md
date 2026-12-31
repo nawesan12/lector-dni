@@ -5,7 +5,7 @@ Cliente de la API del [lector de DNI argentino](https://github.com/nawesan12/lec
 En Xcode: **File › Add Package Dependencies…** → `https://github.com/nawesan12/lector-dni`. O en `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/nawesan12/lector-dni", from: "0.3.1")
+.package(url: "https://github.com/nawesan12/lector-dni", from: "0.3.2")
 // y en el target: .product(name: "LectorDNI", package: "lector-dni")
 ```
 

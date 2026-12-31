@@ -4,7 +4,7 @@ Cliente de la API del [lector de DNI argentino](https://github.com/nawesan12/lec
 
 ```ruby
 # Gemfile
-gem "lector_dni", git: "https://github.com/nawesan12/lector-dni", glob: "clientes/ruby/*.gemspec", tag: "v0.3.1"
+gem "lector_dni", git: "https://github.com/nawesan12/lector-dni", glob: "clientes/ruby/*.gemspec", tag: "v0.3.2"
 ```
 
 ```ruby

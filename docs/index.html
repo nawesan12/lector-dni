@@ -603,14 +603,14 @@ $l = $lector-&gt;leer([<span class="s">'frente'</span> =&gt; <span class="s">'fr
       <div class="panel" role="tabpanel" id="l-java" aria-labelledby="p-java" hidden>
         <p>Java 11+, Kotlin y Android, desde JitPack.</p>
         <div class="codigo"><pre>repositories { maven(<span class="s">"https://jitpack.io"</span>) }
-dependencies { implementation(<span class="s">"com.github.nawesan12:lector-dni:v0.3.1"</span>) }</pre></div>
+dependencies { implementation(<span class="s">"com.github.nawesan12:lector-dni:v0.3.2"</span>) }</pre></div>
         <div class="codigo"><pre>LectorDni lector = <span class="k">new</span> LectorDni(<span class="s">"https://lector.tuapp.com"</span>, token);
 Lectura l = lector.leer(LectorDni.Foto.frente(frente), LectorDni.Foto.dorso(dorso));
 <span class="k">if</span> (l.ok) System.out.println(l.datos.numero);</pre></div>
       </div>
       <div class="panel" role="tabpanel" id="l-swift" aria-labelledby="p-swift" hidden>
         <p>iOS 15+, macOS 12+ y Linux. En Xcode: File › Add Package Dependencies… con la URL del repo.</p>
-        <div class="codigo"><pre>.package(url: <span class="s">"https://github.com/nawesan12/lector-dni"</span>, from: <span class="s">"0.3.1"</span>)</pre></div>
+        <div class="codigo"><pre>.package(url: <span class="s">"https://github.com/nawesan12/lector-dni"</span>, from: <span class="s">"0.3.2"</span>)</pre></div>
         <div class="codigo"><pre><span class="k">import</span> LectorDNI
 
 <span class="k">let</span> lector = LectorDNI(url: URL(string: <span class="s">"https://lector.tuapp.com"</span>)!, token: token)
@@ -619,7 +619,7 @@ Lectura l = lector.leer(LectorDni.Foto.frente(frente), LectorDni.Foto.dorso(dors
       </div>
       <div class="panel" role="tabpanel" id="l-rust" aria-labelledby="p-rust" hidden>
         <div class="codigo"><pre>[dependencies]
-lector-dni = { git = <span class="s">"https://github.com/nawesan12/lector-dni"</span>, tag = <span class="s">"v0.3.1"</span> }</pre></div>
+lector-dni = { git = <span class="s">"https://github.com/nawesan12/lector-dni"</span>, tag = <span class="s">"v0.3.2"</span> }</pre></div>
         <div class="codigo"><pre><span class="k">let</span> lector = Lector::new(<span class="s">"https://lector.tuapp.com"</span>, Some(&amp;token));
 <span class="k">let</span> l = lector.leer(&amp;[Foto::frente(frente), Foto::dorso(dorso)]).<span class="k">await</span>?;
 <span class="k">if</span> l.ok { println!(<span class="s">"{}"</span>, l.datos.numero); }</pre></div>
@@ -627,7 +627,7 @@ lector-dni = { git = <span class="s">"https://github.com/nawesan12/lector-dni"</
       <div class="panel" role="tabpanel" id="l-rb" aria-labelledby="p-rb" hidden>
         <p>Ruby 2.6+, sin dependencias.</p>
         <div class="codigo"><pre>gem <span class="s">"lector_dni"</span>, git: <span class="s">"https://github.com/nawesan12/lector-dni"</span>,
-                  glob: <span class="s">"clientes/ruby/*.gemspec"</span>, tag: <span class="s">"v0.3.1"</span></pre></div>
+                  glob: <span class="s">"clientes/ruby/*.gemspec"</span>, tag: <span class="s">"v0.3.2"</span></pre></div>
         <div class="codigo"><pre>lector = LectorDni::Cliente.new(<span class="s">"https://lector.tuapp.com"</span>, token: token)
 l = lector.leer(frente: File.binread(<span class="s">"frente.jpg"</span>), dorso: File.binread(<span class="s">"dorso.jpg"</span>))
 puts l.datos.numero <span class="k">if</span> l.ok?</pre></div>

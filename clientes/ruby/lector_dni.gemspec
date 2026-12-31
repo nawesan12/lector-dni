@@ -1,6 +1,6 @@
 Gem::Specification.new do |s|
   s.name        = "lector_dni"
-  s.version     = "0.3.1"
+  s.version     = "0.3.2"
   s.summary     = "Cliente Ruby del lector de DNI argentino (PDF417 + MRZ + OCR)."
   s.description = "Lee el DNI argentino desde fotos del frente y el dorso con la API de lector-dni. Sin dependencias."
   s.authors     = ["nawesan12"]
