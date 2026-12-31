@@ -67,6 +67,7 @@ class MRZ:
     # Los campos crudos (ya corregidos), para fusionar varias lecturas.
     campos: dict[str, str] = field(default_factory=dict)
     campos_sust: dict[str, int] = field(default_factory=dict)
+    textos: list[str] = field(default_factory=list)  # lo que devolvió el OCR (para buscar el CUIL)
 
     @property
     def valido(self) -> bool:
@@ -236,6 +237,8 @@ def buscar(texto: str, hoy: date | None = None) -> MRZ | None:
         m = parsear_td1(r1, r2, r3, hoy)
         if m and (mejor is None or m.puntaje > mejor.puntaje):
             mejor = m
+    if mejor:
+        mejor.textos = [texto]
     return mejor
 
 
@@ -269,10 +272,14 @@ def fusionar(lecturas: list[MRZ], hoy: date | None = None) -> MRZ | None:
     r2 = (elegido["nac"] + elegido["c_nac"] + elegido["sexo"] + elegido["ven"] + elegido["c_ven"] +
           elegido["nacionalidad"] + elegido["opc2"] + elegido["c_comp"])
     m = parsear_td1(r1, r2, r3, hoy)
+    textos = [t for x in lecturas for t in x.textos]
     if m is None:
+        mejor.textos = textos
         return mejor
+    m.textos = textos
     # Si una lectura sola cerraba el compuesto y la unión no, se queda la mejor (no empeorar).
     if mejor.puntaje > m.puntaje:
+        mejor.textos = textos
         return mejor
     for nombre in ("numero", "nacimiento", "vencimiento"):
         if not m.controles[nombre]:

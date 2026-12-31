@@ -119,3 +119,31 @@ def test_foto_sin_dni():
     ok, buf = cv2.imencode(".jpg", vacia)
     r = _leer(buf.tobytes())
     assert not r.ok and r.confianza == "nula"
+
+
+@necesita_ocr
+def test_lee_el_cuil_del_dorso(tarjetas):
+    f, d = tarjetas
+    r = _leer(s.foto(f, semilla=21), s.foto(d, semilla=22))
+    assert r.verificaciones["cuil"] and r.datos["cuil"] == s.cuil(P).replace("-", "")
+
+
+@necesita_ocr
+def test_las_dos_caras_en_una_foto(tarjetas):
+    f, d = tarjetas
+    r = _leer(s.foto(s.juntas(f, d), giro=3, escala=0.8, semilla=23))
+    assert r.confianza == "alta", (r.verificaciones, [a.codigo for a in r.avisos])
+    assert r.imagenes[0].tarjetas == 2 and r.imagenes[0].lado == "ambos"
+
+
+@necesita_ocr
+def test_pdf_escaneado(tarjetas):
+    f, d = tarjetas
+    r = _leer(s.pdf(s.juntas(f, d)))
+    assert r.confianza == "alta" and r.datos["numero"] == "30123456"
+    assert r.imagenes[0].paginas == 1
+
+
+def test_pdf_roto():
+    r = _leer(b"%PDF-1.4 esto no es un pdf")
+    assert not r.ok and any(a.codigo == "imagen_invalida" for a in r.avisos)

@@ -15,6 +15,7 @@ import numpy as np
 import zxingcpp
 from PIL import Image, ImageDraw, ImageFont
 
+from lector_dni.cuil import digito as digito_cuil
 from lector_dni.mrz import digito_control
 
 W, H = 1600, 1009
@@ -50,6 +51,33 @@ class Persona:
     vencimiento: date = date(2031, 8, 20)
     tramite: str = "00412345678"
     ejemplar: str = "A"
+
+
+def cuil(p: Persona) -> str:
+    pre = "27" if p.sexo == "F" else "20"
+    d = digito_cuil(pre + p.numero.zfill(8))
+    if d is None:  # en la realidad pasa a 23-…-9/4; para las pruebas alcanza con otro prefijo
+        pre, d = "23", digito_cuil("23" + p.numero.zfill(8))
+    return f"{pre}-{p.numero.zfill(8)}-{d}"
+
+
+def juntas(frente_img: np.ndarray, dorso_img: np.ndarray) -> np.ndarray:
+    """Las dos caras en una hoja (como un escaneo o una foto de las dos tarjetas juntas)."""
+    h, w = frente_img.shape[:2]
+    hoja = np.full((int(h * 2.6), int(w * 1.3), 3), 250, np.uint8)
+    x = (hoja.shape[1] - w) // 2
+    hoja[int(h * 0.2):int(h * 0.2) + h, x:x + w] = frente_img
+    hoja[int(h * 1.4):int(h * 1.4) + h, x:x + w] = dorso_img
+    # Un borde fino, como el de la tarjeta sobre el vidrio del escáner.
+    for y0 in (int(h * 0.2), int(h * 1.4)):
+        cv2.rectangle(hoja, (x - 2, y0 - 2), (x + w + 1, y0 + h + 1), (120, 120, 120), 2)
+    return hoja
+
+
+def pdf(img: np.ndarray) -> bytes:
+    buf = io.BytesIO()
+    Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)).save(buf, "PDF", resolution=200)
+    return buf.getvalue()
 
 
 def texto_pdf417(p: Persona) -> str:
@@ -124,8 +152,9 @@ def dorso(p: Persona, semilla: int = 2) -> np.ndarray:
     chica = _fuente(FUENTES, 26)
     d.text((60, 50), "DOMICILIO: AV. SIEMPRE VIVA 742 - MAR DEL PLATA - BUENOS AIRES", font=chica, fill=(40, 40, 40))
     d.text((60, 90), "LUGAR DE NACIMIENTO: BUENOS AIRES", font=chica, fill=(40, 40, 40))
-    d.text((60, 130), "CUIL: 27-" + p.numero + "-4", font=chica, fill=(40, 40, 40))
     d.rectangle((60, 190, 700, 520), outline=(140, 140, 140), width=2)  # huella y firma
+    # El CUIL va justo arriba de la MRZ, como en el DNI real.
+    d.text((60, 585), "CUIL: " + cuil(p), font=_fuente(FUENTES, 30), fill=(30, 30, 30))
     # MRZ: blanca de fondo, monoespaciada, en el 38 % de abajo.
     d.rectangle((0, 640, W, H), fill=(246, 244, 238))
     mono = _fuente(FUENTES_MONO, 70)

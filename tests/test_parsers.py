@@ -154,3 +154,23 @@ def test_fusion_toma_los_nombres_de_otra_lectura():
     b = mrz.buscar(f"{R[0]}\n{R[1].replace('850512', '850612')}\n{R[2]}\n", HOY)
     f = mrz.fusionar([a, b], HOY)
     assert f.valido and f.apellido == "GOMEZ" and f.nacimiento == date(1985, 5, 12)
+
+
+# ---------------------------------------------------------------- CUIL
+
+from lector_dni import cuil  # noqa: E402
+
+
+def test_cuil_digito():
+    assert cuil.digito("2030123456") is not None
+    assert cuil.valido(cuil.formatear("20" + "30123456" + str(cuil.digito("2030123456"))))
+    assert not cuil.valido("20-30123456-0") or cuil.digito("2030123456") == 0
+
+
+def test_cuil_en_el_ocr_del_dorso():
+    d = cuil.digito("2730123456")
+    # Guiones leídos como «4» o perdidos, «O» por cero: igual aparece.
+    for texto in (f"CUIL: 27-30123456-{d}", f"CUL274301234564{d}", f"CUIL 27301234S6{d}"):
+        assert cuil.buscar([texto], "30123456") == f"2730123456{d}", texto
+    assert cuil.buscar(["CUIL: 27-30123456-X"], "30123456") == ""
+    assert cuil.buscar([f"CUIL: 27-30123456-{d}"], "11111111") == ""

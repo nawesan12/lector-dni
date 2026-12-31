@@ -42,6 +42,41 @@ def cargar(datos: bytes) -> np.ndarray:
     return cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)
 
 
+PAGINAS_MAXIMO = 4
+
+
+def es_pdf(datos: bytes) -> bool:
+    return datos[:1024].lstrip().startswith(b"%PDF")
+
+
+def cargar_todas(datos: bytes) -> list[np.ndarray]:
+    """Una imagen, o cada página de un PDF (escaneos), rasterizada a ~250 dpi."""
+    if not es_pdf(datos):
+        return [cargar(datos)]
+    try:
+        import pypdfium2 as pdfium
+    except ImportError as e:  # pragma: no cover
+        raise ImagenInvalida("es un PDF y falta pypdfium2 para abrirlo") from e
+    try:
+        doc = pdfium.PdfDocument(datos)
+    except Exception as e:
+        raise ImagenInvalida("es un PDF que no se pudo abrir") from e
+    paginas = []
+    try:
+        for i in range(min(len(doc), PAGINAS_MAXIMO)):
+            pagina = doc[i]
+            ancho_pt = pagina.get_width()
+            # ~250 dpi, sin pasarse del lado máximo.
+            escala = min(250 / 72, LADO_MAXIMO / max(ancho_pt, pagina.get_height(), 1))
+            im = pagina.render(scale=escala).to_pil().convert("RGB")
+            paginas.append(cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR))
+    finally:
+        doc.close()
+    if not paginas:
+        raise ImagenInvalida("es un PDF sin páginas")
+    return paginas
+
+
 def gris(img: np.ndarray) -> np.ndarray:
     return img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
@@ -79,8 +114,10 @@ def _ordenar(p: np.ndarray) -> np.ndarray:
     return np.array([p[np.argmin(s)], p[np.argmin(d)], p[np.argmax(s)], p[np.argmax(d)]], dtype=np.float32)
 
 
-def _cuadrilatero(img: np.ndarray) -> np.ndarray | None:
-    """Busca el contorno de la tarjeta: el cuadrilátero más grande con proporción de ID-1."""
+def _cuadrilateros(img: np.ndarray, maximo: int = 2) -> list[np.ndarray]:
+    """Busca los contornos de las tarjetas: cuadriláteros con proporción de ID-1, del más grande al
+    más chico, que no se pisen. Una segunda tarjeta tiene que ser de un tamaño parecido a la primera
+    (el frente y el dorso escaneados juntos, o fotografiados uno al lado del otro)."""
     h, w = img.shape[:2]
     escala = 900 / max(h, w)
     chica = cv2.resize(img, (round(w * escala), round(h * escala)), interpolation=cv2.INTER_AREA)
@@ -89,10 +126,11 @@ def _cuadrilatero(img: np.ndarray) -> np.ndarray | None:
     candidatos = []
     for bordes in (cv2.Canny(g, 30, 110), cv2.Canny(clahe(g), 50, 160)):
         bordes = cv2.dilate(bordes, np.ones((3, 3), np.uint8), iterations=2)
-        cs, _ = cv2.findContours(bordes, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        for c in sorted(cs, key=cv2.contourArea, reverse=True)[:8]:
+        # Todos los contornos, no sólo los externos: las tarjetas pueden estar dentro de una hoja.
+        cs, _ = cv2.findContours(bordes, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for c in sorted(cs, key=cv2.contourArea, reverse=True)[:25]:
             area = cv2.contourArea(c)
-            if area < 0.04 * area_img:
+            if area < 0.03 * area_img:
                 break
             peri = cv2.arcLength(c, True)
             aprox = cv2.approxPolyDP(c, 0.02 * peri, True)
@@ -106,33 +144,50 @@ def _cuadrilatero(img: np.ndarray) -> np.ndarray | None:
             lado_a = np.linalg.norm(q[1] - q[0])
             lado_b = np.linalg.norm(q[3] - q[0])
             prop = max(lado_a, lado_b) / max(1.0, min(lado_a, lado_b))
-            if abs(prop - PROPORCION) < 0.28:
-                candidatos.append((area, q))
-    if not candidatos:
-        return None
-    _, q = max(candidatos, key=lambda c: c[0])
-    # Si la tarjeta ocupa casi toda la foto, el contorno suele ser el borde de la imagen: no sirve.
-    if cv2.contourArea(q) > 0.97 * area_img:
-        return None
-    return q / escala
+            # Si ocupa casi toda la foto, el contorno suele ser el borde de la imagen: no sirve.
+            if abs(prop - PROPORCION) < 0.28 and cv2.contourArea(q) <= 0.97 * area_img:
+                candidatos.append((cv2.contourArea(q), q))
+    elegidos: list[tuple[float, np.ndarray]] = []
+    for area, q in sorted(candidatos, key=lambda c: -c[0]):
+        if elegidos and area < 0.5 * elegidos[0][0]:
+            break
+        centro = q.mean(axis=0)
+        pisa = any(cv2.pointPolygonTest(otro.reshape(-1, 1, 2), (float(centro[0]), float(centro[1])), False) >= 0
+                   or cv2.pointPolygonTest(q.reshape(-1, 1, 2), tuple(map(float, otro.mean(axis=0))), False) >= 0
+                   for _, otro in elegidos)
+        if not pisa:
+            elegidos.append((area, q))
+        if len(elegidos) == maximo:
+            break
+    return [q / escala for _, q in elegidos]
 
 
-def recortar_tarjeta(img: np.ndarray) -> tuple[np.ndarray, bool]:
-    """Endereza la tarjeta (perspectiva) a ANCHO_TARJETA × ALTO_TARJETA, apaisada.
-    Devuelve (imagen, se_encontró). Si no la encuentra, devuelve la foto entera apaisada."""
-    q = _cuadrilatero(img)
-    if q is None:
-        h, w = img.shape[:2]
-        out = rotar(img, 90) if h > w else img
-        return escalar(out, ANCHO_TARJETA), False
+def _enderezar(img: np.ndarray, q: np.ndarray) -> np.ndarray:
     lado_a = np.linalg.norm(q[1] - q[0])
     lado_b = np.linalg.norm(q[3] - q[0])
     if lado_b > lado_a:  # la tarjeta está parada: se rota el orden de las esquinas
         q = np.roll(q, -1, axis=0)
     destino = np.array([[0, 0], [ANCHO_TARJETA - 1, 0], [ANCHO_TARJETA - 1, ALTO_TARJETA - 1],
                         [0, ALTO_TARJETA - 1]], dtype=np.float32)
-    m = cv2.getPerspectiveTransform(q, destino)
-    return cv2.warpPerspective(img, m, (ANCHO_TARJETA, ALTO_TARJETA), flags=cv2.INTER_CUBIC), True
+    m = cv2.getPerspectiveTransform(q.astype(np.float32), destino)
+    return cv2.warpPerspective(img, m, (ANCHO_TARJETA, ALTO_TARJETA), flags=cv2.INTER_CUBIC)
+
+
+def _sin_recortar(img: np.ndarray) -> np.ndarray:
+    h, w = img.shape[:2]
+    return escalar(rotar(img, 90) if h > w else img, ANCHO_TARJETA)
+
+
+def recortar_tarjeta(img: np.ndarray) -> tuple[np.ndarray, bool]:
+    """Endereza la tarjeta más grande (perspectiva) a ANCHO_TARJETA × ALTO_TARJETA, apaisada.
+    Devuelve (imagen, se_encontró). Si no la encuentra, devuelve la foto entera apaisada."""
+    qs = _cuadrilateros(img, 1)
+    return (_enderezar(img, qs[0]), True) if qs else (_sin_recortar(img), False)
+
+
+def recortar_tarjetas(img: np.ndarray, maximo: int = 2) -> list[np.ndarray]:
+    """Todas las tarjetas de la imagen (hasta `maximo`), enderezadas. Vacío si no encuentra ninguna."""
+    return [_enderezar(img, q) for q in _cuadrilateros(img, maximo)]
 
 
 def binarizar_texto(g: np.ndarray) -> np.ndarray:

@@ -15,6 +15,7 @@ Nada se guarda: las fotos se procesan en memoria.
 
 from __future__ import annotations
 
+import os
 import time
 import unicodedata
 from dataclasses import asdict, dataclass, field
@@ -24,11 +25,12 @@ import cv2
 import numpy as np
 import zxingcpp
 
+from . import cuil as cuil_mod
 from . import frente as frente_mod
 from . import imagen, mrz as mrz_mod, pdf417 as pdf417_mod, tesseract
 
 CAMPOS = ("numero", "apellido", "nombres", "sexo", "nacimiento", "emision", "vencimiento", "tramite",
-          "ejemplar", "nacionalidad")
+          "ejemplar", "nacionalidad", "cuil")
 
 
 @dataclass
@@ -40,8 +42,10 @@ class Aviso:
 @dataclass
 class InfoImagen:
     indice: int
-    lado: str = "desconocido"  # frente | dorso | desconocido
+    lado: str = "desconocido"  # frente | dorso | ambos | desconocido
     tarjeta_encontrada: bool = False
+    tarjetas: int = 0  # cuántas tarjetas se encontraron (2: frente y dorso en la misma foto o página)
+    paginas: int = 1  # páginas, si era un PDF
     nitidez: float = 0.0
     reflejo: float = 0.0
     hallazgos: list[str] = field(default_factory=list)
@@ -67,6 +71,25 @@ class Lectura:
     def avisar(self, codigo: str, mensaje: str) -> None:
         if all(a.codigo != codigo for a in self.avisos):
             self.avisos.append(Aviso(codigo, mensaje))
+
+
+# ---------------------------------------------------------------- unidades
+
+
+@dataclass
+class _Unidad:
+    """Una tarjeta a leer: la imagen donde buscar el código, la tarjeta enderezada y de qué foto viene."""
+    info: InfoImagen
+    img: np.ndarray
+    tarjeta: np.ndarray
+    encontrada: bool
+    lado: str = "desconocido"
+
+    def hallar(self, fuente: str, lado: str) -> None:
+        if fuente not in self.info.hallazgos:
+            self.info.hallazgos.append(fuente)
+        if self.lado == "desconocido":
+            self.lado = lado
 
 
 # ---------------------------------------------------------------- PDF417
@@ -150,18 +173,49 @@ CONFIG_MRZ = ((1800, "ocrb", 4), (1400, "ocrb", 6), (1800, "ocrb", 6), (1400, "o
               (1800, "eng", 6), (1800, "eng", 4))
 
 
-def _ocr_mrz(recorte: np.ndarray, hoy: date) -> mrz_mod.MRZ | None:
+# Tope de tiempo de una lectura (segundos). Con fotos malas, Tesseract puede tardar varios segundos
+# por pasada: pasado el tope se devuelve lo que haya, con el aviso «tiempo_agotado».
+PRESUPUESTO = float(os.environ.get("LECTOR_DNI_PRESUPUESTO", "12"))
+
+
+class _Reloj:
+    def __init__(self, segundos: float):
+        self.hasta = time.monotonic() + segundos
+        self.agotado = False
+
+    def queda(self) -> bool:
+        if time.monotonic() >= self.hasta:
+            self.agotado = True
+        return not self.agotado
+
+
+_SIN_RELOJ = _Reloj(float("inf"))
+
+
+def _parece_mrz(texto: str) -> bool:
+    t = texto.upper().replace(" ", "")
+    return "ARG" in t or "<<<" in t or "IDAR" in t
+
+
+def _ocr_mrz(recorte: np.ndarray, hoy: date, reloj: _Reloj = _SIN_RELOJ) -> mrz_mod.MRZ | None:
     hay = tesseract.idiomas()
     binarias = {}
     lecturas = []
+    primera = True
     for ancho, lang, psm in CONFIG_MRZ:
         if lang not in hay:
             continue
+        if not reloj.queda():
+            break
         if ancho not in binarias:
             g = imagen.escalar(imagen.gris(recorte), ancho)
             binarias[ancho], _ = imagen.enderezar_renglones(imagen.binarizar_texto(g))
         texto = tesseract.leer(binarias[ancho], lang=lang, psm=psm, letras=tesseract.LETRAS_MRZ,
                                sin_diccionario=True)
+        # Si la primera pasada no ve nada parecido a una MRZ, este recorte no la tiene: no se insiste.
+        if primera and not _parece_mrz(texto):
+            return None
+        primera = False
         m = mrz_mod.buscar(texto, hoy)
         if m:
             lecturas.append(m)
@@ -171,14 +225,15 @@ def _ocr_mrz(recorte: np.ndarray, hoy: date) -> mrz_mod.MRZ | None:
     return mrz_mod.fusionar(lecturas, hoy)
 
 
-def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy: date) -> mrz_mod.MRZ | None:
+def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy: date,
+             reloj: _Reloj = _SIN_RELOJ) -> mrz_mod.MRZ | None:
     mejor = None
 
     def probar(recorte):
         nonlocal mejor
-        if recorte is None or recorte.size == 0:
+        if recorte is None or recorte.size == 0 or not reloj.queda():
             return False
-        m = _ocr_mrz(recorte, hoy)
+        m = _ocr_mrz(recorte, hoy, reloj)
         if m and (mejor is None or m.puntaje > mejor.puntaje):
             mejor = m
         return bool(mejor and mejor.valido)
@@ -200,10 +255,13 @@ def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy:
 # ---------------------------------------------------------------- texto del frente
 
 
-def leer_frente(tarjeta: np.ndarray, encontrada: bool, hoy: date) -> frente_mod.TextoFrente | None:
+def leer_frente(tarjeta: np.ndarray, encontrada: bool, hoy: date,
+                reloj: _Reloj = _SIN_RELOJ) -> frente_mod.TextoFrente | None:
     lang = tesseract.idioma("spa+eng", "spa", "eng")
     mejor = None
     for grados in ((0, 180) if encontrada else (0, 180, 90, 270)):
+        if not reloj.queda():
+            break
         t = imagen.rotar(tarjeta, grados)
         texto = tesseract.leer(imagen.binarizar_texto(imagen.escalar(t, 2000)), lang=lang, psm=11)
         f = frente_mod.parsear(texto, hoy)
@@ -230,34 +288,48 @@ def _fmt(v) -> str:
     return v.isoformat() if isinstance(v, date) else (v or "")
 
 
-def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = None) -> Lectura:
-    """Lee el DNI de las fotos (frente y dorso en cualquier orden; también sirve una sola)."""
+def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = None,
+         presupuesto: float | None = None) -> Lectura:
+    """Lee el DNI de las fotos (frente y dorso en cualquier orden; también sirve una sola). Acepta
+    JPG, PNG, WebP, HEIC y PDF; una foto o página puede traer las dos caras. `presupuesto`: segundos
+    máximos para el OCR (por defecto LECTOR_DNI_PRESUPUESTO, 12)."""
     inicio = time.monotonic()
+    reloj = _Reloj(PRESUPUESTO if presupuesto is None else presupuesto)
     hoy = hoy or date.today()
     out = Lectura()
-    cargadas = []
+    # Cada foto puede ser un PDF de varias páginas, y cada página puede tener las dos caras: cada
+    # tarjeta encontrada es una «unidad» que se lee por separado.
+    unidades: list[_Unidad] = []
     for i, b in enumerate(fotos):
         info = InfoImagen(indice=i)
         out.imagenes.append(info)
         try:
-            img = imagen.cargar(b)
+            paginas = imagen.cargar_todas(b)
         except imagen.ImagenInvalida as e:
             out.avisar("imagen_invalida", f"La imagen {i + 1} {e}.")
             continue
-        tarjeta, encontrada = imagen.recortar_tarjeta(img)
-        info.tarjeta_encontrada = encontrada
-        info.nitidez = round(imagen.nitidez(tarjeta), 1)
-        _, info.reflejo = imagen.brillo(tarjeta)
-        info.reflejo = round(info.reflejo, 4)
-        cargadas.append((info, img, tarjeta, encontrada))
+        info.paginas = len(paginas)
+        for img in paginas:
+            tarjetas = imagen.recortar_tarjetas(img)
+            info.tarjetas += len(tarjetas)
+            if len(tarjetas) > 1:
+                # Cada tarjeta sola: así el código de una no se mezcla con la MRZ de la otra.
+                unidades += [_Unidad(info, t, t, True) for t in tarjetas]
+            elif tarjetas:
+                unidades.append(_Unidad(info, img, tarjetas[0], True))
+            else:
+                unidades.append(_Unidad(info, img, imagen._sin_recortar(img), False))
+        info.tarjeta_encontrada = info.tarjetas > 0
+        propias = [u for u in unidades if u.info is info]
+        info.nitidez = round(min(imagen.nitidez(u.tarjeta) for u in propias), 1)
+        info.reflejo = round(max(imagen.brillo(u.tarjeta)[1] for u in propias), 4)
 
     # 1. PDF417 en todas (es rápido).
     codigo = None
-    for info, img, tarjeta, _ in cargadas:
-        c = leer_pdf417(img, tarjeta)
+    for u in unidades:
+        c = leer_pdf417(u.img, u.tarjeta)
         if c:
-            info.hallazgos.append("pdf417")
-            info.lado = "frente" if c.formato == "2012" else "dorso"
+            u.hallar("pdf417", "frente" if c.formato == "2012" else "dorso")
             codigo = codigo or c
 
     hay_ocr = tesseract.disponible()
@@ -267,15 +339,12 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
     # 2. MRZ: primero en las que no son frente.
     lectura_mrz = None
     if hay_ocr:
-        orden = sorted(cargadas, key=lambda c: c[0].lado == "frente")
-        for info, img, tarjeta, encontrada in orden:
-            if info.lado == "frente" and not exhaustivo:  # el frente 2012 no tiene MRZ
+        for u in sorted(unidades, key=lambda u: u.lado == "frente"):
+            if u.lado == "frente" and not exhaustivo:  # el frente 2012 no tiene MRZ
                 continue
-            m = leer_mrz(img, tarjeta, encontrada, hoy)
+            m = leer_mrz(u.img, u.tarjeta, u.encontrada, hoy, reloj)
             if m and m.puntaje >= 2:
-                info.hallazgos.append("mrz")
-                if info.lado == "desconocido":
-                    info.lado = "dorso"
+                u.hallar("mrz", "dorso")
                 if lectura_mrz is None or m.puntaje > lectura_mrz.puntaje:
                     lectura_mrz = m
             if lectura_mrz and lectura_mrz.valido:
@@ -285,27 +354,33 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
     texto = None
     falta = codigo is None and not (lectura_mrz and lectura_mrz.valido)
     if hay_ocr and (falta or exhaustivo):
-        for info, img, tarjeta, encontrada in cargadas:
-            if info.lado == "dorso" and not exhaustivo:
+        for u in unidades:
+            if u.lado == "dorso" and not exhaustivo:
                 continue
-            t = leer_frente(tarjeta, encontrada, hoy)
+            t = leer_frente(u.tarjeta, u.encontrada, hoy, reloj)
             if t:
-                info.hallazgos.append("ocr")
-                if info.lado == "desconocido":
-                    info.lado = "frente"
+                u.hallar("ocr", "frente")
                 if texto is None or t.claves > texto.claves:
                     texto = t
 
+    for info in out.imagenes:
+        lados = {u.lado for u in unidades if u.info is info} - {"desconocido"}
+        info.lado = "ambos" if len(lados) > 1 else (lados.pop() if lados else "desconocido")
+
     _combinar(out, codigo, lectura_mrz, texto, hoy)
-    if codigo is None and cargadas and all(i.lado == "dorso" for i, *_ in cargadas):
+    if codigo is None and unidades and all(u.lado == "dorso" for u in unidades):
         for a in out.avisos:
             if a.codigo == "sin_pdf417":
                 a.mensaje = "Falta el frente: ahí está el código de barras, que confirma los datos."
-    for info, *_ in cargadas:
+    for info in out.imagenes:
+        if not info.tarjetas and not info.hallazgos and info.nitidez == 0:
+            continue  # imagen inválida: ya tiene su aviso
         if info.nitidez < 60:
             out.avisar("foto_movida", "Una de las fotos está movida o fuera de foco.")
         if info.reflejo > 0.04:
             out.avisar("reflejo", "Una de las fotos tiene un reflejo fuerte.")
+    if reloj.agotado:
+        out.avisar("tiempo_agotado", "La lectura llegó al tope de tiempo: probá con fotos más nítidas.")
     out.ms = round((time.monotonic() - inicio) * 1000)
     return out
 
@@ -326,7 +401,7 @@ def _combinar(out: Lectura, codigo, m, texto, hoy: date) -> None:
     # Valores por fuente. La MRZ cuenta campo por campo según su control.
     fuentes = {"pdf417": {}, "mrz": {}, "ocr": {}}
     if codigo:
-        fuentes["pdf417"] = {k: _fmt(getattr(codigo, k)) for k in CAMPOS}
+        fuentes["pdf417"] = {k: _fmt(getattr(codigo, k, "")) for k in CAMPOS}
     if m:
         c = m.controles
         # Un campo que no cierra vale sólo si uno de sus candidatos coincide con otra fuente.
@@ -368,6 +443,15 @@ def _combinar(out: Lectura, codigo, m, texto, hoy: date) -> None:
             out.datos[campo] = ""
 
     out.verificaciones["mrz_corregida"] = bool(m and m.corregido)
+
+    # CUIL impreso en el dorso: se busca en lo que leyó el OCR de la MRZ, con el número ya verificado
+    # (código o MRZ). Si el verificador cierra y contiene el número, es el impreso.
+    numero_fuerte = fuentes["pdf417"].get("numero") or fuentes["mrz"].get("numero")
+    cuil = cuil_mod.buscar(m.textos if m else [], numero_fuerte) if numero_fuerte else ""
+    out.verificaciones["cuil"] = bool(cuil)
+    if cuil:
+        out.datos["cuil"] = cuil
+        out.fuentes["cuil"] = "ocr"
 
     # Cruces entre fuentes.
     conflicto = False
