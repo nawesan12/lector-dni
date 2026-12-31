@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lector-dni-cliente"
+version = "0.2.1"
+description = "Cliente Python liviano (sólo biblioteca estándar) de la API del lector de DNI argentino."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+dependencies = []
+keywords = ["dni", "argentina", "ocr", "pdf417", "mrz", "kyc"]
+
+[project.urls]
+Homepage = "https://github.com/nawesan12/lector-dni"
+
+[tool.setuptools]
+packages = ["lector_dni_cliente"]
+
+[tool.setuptools.package-data]
+lector_dni_cliente = ["py.typed"]

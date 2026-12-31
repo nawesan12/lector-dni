@@ -47,3 +47,20 @@ jobs:
       - name: Java
         run: mvn -B -q test || (sleep 20 && mvn -B -q test)
         working-directory: clientes/java
+      - name: Python (cliente liviano)
+        run: python3 -m unittest tests/test_cliente.py
+        working-directory: clientes/python
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Ruby
+        run: ruby clientes/ruby/test/prueba_test.rb
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust
+        run: cargo test --manifest-path clientes/rust/Cargo.toml
+
+  swift:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift test

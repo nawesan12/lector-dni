@@ -149,6 +149,10 @@ Clientes oficiales de la API, con tipos, el `codigo` de los errores y pruebas en
 | Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.2.1` |
 | Go | [`clientes/go`](clientes/go) | `go get github.com/nawesan12/lector-dni/clientes/go` |
 | PHP 8.1+ | [`clientes/php`](clientes/php) | Composer con el repo como `vcs` |
+| Swift (iOS 15+, macOS, Linux) | [`clientes/swift`](clientes/swift) | Swift Package Manager: `https://github.com/nawesan12/lector-dni` |
+| Rust | [`clientes/rust`](clientes/rust) | `lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.2.1" }` |
+| Python (sólo la API, sin OpenCV) | [`clientes/python`](clientes/python) | `pip install "git+https://github.com/nawesan12/lector-dni#subdirectory=clientes/python"` |
+| Ruby 2.6+ | [`clientes/ruby`](clientes/ruby) | Bundler: `git:` el repo + `glob: "clientes/ruby/*.gemspec"` |
 
 **JavaScript / TypeScript** (navegador, Node 18+, Bun, Deno):
 
@@ -201,6 +205,40 @@ $lector = new LectorDni\Cliente('http://localhost:8080', getenv('LECTOR_DNI_TOKE
 $l = $lector->leer(['frente' => '/tmp/frente.jpg', 'dorso' => '/tmp/dorso.jpg']);
 if ($l['ok']) echo $l['datos']['numero'];
 ```
+
+**Swift** (iOS / macOS):
+
+```swift
+let lector = LectorDNI(url: URL(string: "https://lector.ejemplo.com")!, token: token)
+let l = try await lector.leer(.frente(frenteJPEG), .dorso(dorsoJPEG))
+if l.ok && l.confianza >= .media { print(l.datos.numero) }
+```
+
+**Rust**:
+
+```rust
+let lector = lector_dni::Lector::new("http://localhost:8080", Some(&token));
+let l = lector.leer(&[Foto::frente(frente), Foto::dorso(dorso)]).await?;
+if l.ok && !l.tiene("fuentes_no_coinciden") { println!("{}", l.datos.numero); }
+```
+
+**Python** (cliente liviano, para cuando el lector corre en otro lado):
+
+```python
+from lector_dni_cliente import Lector
+l = Lector("http://localhost:8080", token=token).leer(frente="frente.jpg", dorso="dorso.jpg")
+if l.ok: print(l.datos.numero)
+```
+
+**Ruby**:
+
+```ruby
+l = LectorDni::Cliente.new("http://localhost:8080", token: token).leer(frente: File.binread("frente.jpg"))
+puts l.datos.numero if l.ok?
+```
+
+En apps móviles, no pongas el token dentro de la app: que la app le mande las fotos a tu backend y el
+backend llame al lector.
 
 **Cualquier otro lenguaje**: generá un cliente desde [`esquema/openapi.json`](esquema/openapi.json)
 (`openapi-generator`, `oapi-codegen`, NSwag…), o llamá `POST /v1/leer` con multipart (campos `frente`,

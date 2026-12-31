@@ -17,3 +17,7 @@ dist/
 bin/
 obj/
 target/
+.build/
+.swiftpm/
+Package.resolved
+Cargo.lock
