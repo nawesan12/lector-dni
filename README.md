@@ -255,6 +255,23 @@ backend llame al lector.
 `dorso` o `fotos`) o JSON con base64. También podés usar la CLI, que imprime JSON. La respuesta cumple
 [`esquema/lectura.schema.json`](esquema/lectura.schema.json).
 
+### 5. Desde un agente de IA (MCP)
+
+`lector-dni mcp` es un servidor [MCP](https://modelcontextprotocol.io) por stdio con la herramienta
+`leer_dni`: el agente le pasa rutas de fotos y recibe la lectura en JSON. Las fotos se leen en tu
+máquina; al modelo sólo le llegan los datos leídos.
+
+```bash
+claude mcp add lector-dni -- lector-dni mcp          # Claude Code
+```
+
+```json
+{ "mcpServers": { "lector-dni": { "command": "lector-dni", "args": ["mcp"] } } }
+```
+
+(Claude Desktop, Cursor y otros: el mismo bloque en su configuración de MCP.) Con Docker:
+`"command": "docker", "args": ["run", "-i", "--rm", "-v", "/ruta/a/fotos:/fotos:ro", "ghcr.io/nawesan12/lector-dni", "lector-dni", "mcp"]`.
+
 ## Mini web de prueba
 
 `lector-dni servir --abrir` (o el contenedor Docker) sirve en `/` una página para subir o sacar las

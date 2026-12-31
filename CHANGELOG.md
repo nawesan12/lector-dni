@@ -9,6 +9,8 @@ de tipo. Los clientes ignoran los campos que no conocen.
   tarjeta enderezada y derecha de cada lado, y la cara de la persona recortada del frente, para
   compararla con una selfie. La cara se busca con YuNet (OpenCV Zoo, MIT), que viene incluido.
 - La mini web muestra los recortes.
+- **Servidor MCP** (`lector-dni mcp`): la herramienta `leer_dni` para agentes como Claude Code,
+  Claude Desktop o Cursor. Las fotos se leen en la máquina.
 - Clientes nuevos: **Swift** (iOS, macOS, Linux; Swift Package Manager), **Rust** (reqwest + rustls),
   **Python liviano** (sólo la biblioteca estándar, para llamar a la API sin instalar OpenCV) y
   **Ruby** (sin dependencias). Los nueve clientes aceptan la opción de recortes.

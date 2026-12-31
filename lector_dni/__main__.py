@@ -5,6 +5,7 @@
                                                        frente.jpg, dorso.jpg y cara.jpg enderezados
     lector-dni servir [--puerto 8080] [--host 127.0.0.1] [--abrir]
                                                        API + mini web para probarlo en el navegador
+    lector-dni mcp                                     servidor MCP por stdio (herramienta leer_dni)
 
 Al leer, sale con 0 si la lectura es confiable (alta o media), 1 si no y 2 si hubo un error."""
 
@@ -84,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "servir":
         return servir(argv[1:])
+    if argv and argv[0] == "mcp":
+        from .mcp import servir as servir_mcp
+        return servir_mcp()
     if argv and argv[0] == "leer":
         argv = argv[1:]
     return leer(argv)
