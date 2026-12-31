@@ -258,12 +258,14 @@ def leer_mrz(img: np.ndarray, tarjeta: np.ndarray | None, encontrada: bool, hoy:
 
 
 def leer_franja_cuil(tarjeta: np.ndarray, encontrada: bool) -> list[str]:
-    """El CUIL va impreso justo arriba de la MRZ (entre el 50 y el 72 % de la altura del dorso)."""
+    """El CUIL va impreso arriba de la MRZ: en el DNI tarjeta, entre el 50 y el 72 % de la altura del dorso;
+    en otros diseños, más arriba. Se lee una franja amplia (28 a 72 %): la búsqueda exige el número de DNI
+    y el dígito verificador, así que el resto del texto no confunde."""
     textos = []
     for grados in ((0, 180) if encontrada else (0,)):
         t = imagen.rotar(tarjeta, grados)
         h = t.shape[0]
-        franja = imagen.binarizar_texto(imagen.escalar(imagen.gris(t[round(h * 0.50):round(h * 0.72)]), 1800))
+        franja = imagen.binarizar_texto(imagen.escalar(imagen.gris(t[round(h * 0.28):round(h * 0.72)]), 1800))
         texto = tesseract.leer(franja, psm=6, letras="CUILT0123456789-: ")
         textos.append(texto)
         if "CU" in texto.upper():
