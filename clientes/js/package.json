@@ -9,7 +9,7 @@
   },
   "files": ["src"],
   "engines": { "node": ">=18" },
-  "scripts": { "test": "node --test test/" },
+  "scripts": { "test": "node --test test/*.test.js" },
   "license": "MIT",
   "keywords": ["dni", "argentina", "ocr", "pdf417", "mrz", "tesseract", "kyc"]
 }
