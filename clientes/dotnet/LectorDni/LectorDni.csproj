@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <PackageId>LectorDni</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>nawesan12</Authors>
     <Description>Cliente .NET del lector de DNI argentino (PDF417 + MRZ + OCR): número, nombres, fechas y CUIL desde fotos del frente y el dorso.</Description>
     <PackageTags>dni;argentina;ocr;pdf417;mrz;kyc;tesseract</PackageTags>
