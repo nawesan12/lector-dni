@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lector-dni-cliente"
-version = "0.3.0"
+version = "0.3.1"
 description = "Cliente Python liviano (sólo biblioteca estándar) de la API del lector de DNI argentino."
 readme = "README.md"
 requires-python = ">=3.9"

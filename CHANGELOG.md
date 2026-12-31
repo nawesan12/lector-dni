@@ -3,6 +3,10 @@
 El formato de la respuesta sólo suma campos entre versiones: lo que ya existe no cambia de nombre ni
 de tipo. Los clientes ignoran los campos que no conocen.
 
+## 0.3.1
+
+- Cliente Java: vuelve a compilar en JitPack (su Maven es más viejo que el que pedía el plugin del compilador).
+
 ## 0.3.0
 
 - **Recortes** (`?recortes=1`, `"recortes": true` en el JSON o `--recortes carpeta/` en la CLI): la

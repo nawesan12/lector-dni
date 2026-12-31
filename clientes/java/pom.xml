@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.nawesan12</groupId>
   <artifactId>lector-dni</artifactId>
-  <version>0.3.0</version>
+  <version>0.3.1</version>
   <name>lector-dni</name>
   <description>Cliente Java del lector de DNI argentino (PDF417 + MRZ + OCR).</description>
   <url>https://github.com/nawesan12/lector-dni</url>
@@ -32,11 +32,11 @@
 
   <build>
     <plugins>
-      <!-- Explícito: el Maven viejo de JitPack trae un compiler-plugin que ignora «release». -->
+      <!-- Explícito: el Maven viejo de JitPack trae un compiler-plugin que ignora «release»; 3.11 anda desde Maven 3.2.5. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.13.0</version>
+        <version>3.11.0</version>
         <configuration>
           <release>11</release>
         </configuration>
