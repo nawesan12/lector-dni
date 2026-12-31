@@ -1,5 +1,7 @@
-# JitPack arma el cliente Java desde cada tag: implementation("com.github.nawesan12:lector-dni:v0.2.0")
+# JitPack arma el cliente Java desde cada tag o commit:
+#   repositories { maven("https://jitpack.io") }
+#   implementation("com.github.nawesan12:lector-dni:v0.2.1")
 jdk:
   - openjdk17
 install:
-  - cd clientes/java && mvn -B -q install -DskipTests -DgroupId=com.github.nawesan12
+  - cd clientes/java && mvn -B -q install -DskipTests
