@@ -9,7 +9,7 @@ $doc = sys_get_temp_dir() . '/lector-dni-prueba';
 file_put_contents("$doc/index.php", <<<'PHP'
 <?php
 header('Content-Type: application/json');
-if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer secreto') { http_response_code(401); echo '{"detail":"Falta el token o no es válido."}'; return; }
+if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer secreto') { http_response_code(401); echo '{"codigo":"token_invalido","mensaje":"Falta el token o no es válido."}'; return; }
 echo json_encode(['ok' => isset($_FILES['frente'], $_FILES['dorso']), 'confianza' => 'alta', 'datos' => ['numero' => '30123456'], 'q' => $_SERVER['QUERY_STRING'] ?? '']);
 PHP);
 $srv = proc_open(['php', '-S', '127.0.0.1:8765', "$doc/index.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $p);
@@ -24,7 +24,7 @@ try {
         (new LectorDni\Cliente('http://127.0.0.1:8765', 'otro'))->leer([$foto]);
         echo "FALLA sin error\n"; $falla = 1;
     } catch (LectorDni\ErrorLector $e) {
-        if ($e->estado !== 401) { echo "FALLA estado\n"; $falla = 1; }
+        if ($e->estado !== 401 || $e->codigo !== 'token_invalido') { echo "FALLA estado\n"; $falla = 1; }
     }
 } finally {
     proc_terminate($srv);

@@ -1,0 +1,10 @@
+{
+  "name": "nawesan12/lector-dni",
+  "description": "Cliente PHP del lector de DNI argentino (PDF417 + MRZ + OCR): número, nombres, fechas y CUIL desde fotos.",
+  "type": "library",
+  "license": "MIT",
+  "keywords": ["dni", "argentina", "ocr", "pdf417", "mrz", "kyc"],
+  "homepage": "https://github.com/nawesan12/lector-dni",
+  "require": { "php": ">=8.1", "ext-curl": "*", "ext-json": "*" },
+  "autoload": { "psr-4": { "LectorDni\\": "clientes/php/src/" } }
+}

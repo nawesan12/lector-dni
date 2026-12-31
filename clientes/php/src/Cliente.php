@@ -74,7 +74,9 @@ final class Cliente
         curl_close($ch);
         $json = json_decode((string) $cuerpo, true);
         if ($estado !== 200) {
-            throw new ErrorLector(is_array($json) && isset($json['detail']) ? (string) $json['detail'] : "El lector respondió $estado.", $estado);
+            $mensaje = is_array($json) ? (string) ($json['mensaje'] ?? $json['detail'] ?? '') : '';
+            throw new ErrorLector($mensaje !== '' ? $mensaje : "El lector respondió $estado.", $estado,
+                is_array($json) ? (string) ($json['codigo'] ?? '') : '');
         }
         if (!is_array($json)) {
             throw new ErrorLector('El lector no devolvió JSON.', $estado);

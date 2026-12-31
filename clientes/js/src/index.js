@@ -8,11 +8,13 @@
  */
 
 export class ErrorLector extends Error {
-	/** @param {string} mensaje @param {number} estado */
-	constructor(mensaje, estado) {
+	/** @param {string} mensaje @param {number} estado @param {string} [codigo] */
+	constructor(mensaje, estado, codigo = '') {
 		super(mensaje);
 		this.name = 'ErrorLector';
 		this.estado = estado;
+		/** Código estable del error (p. ej. «token_invalido»). */
+		this.codigo = codigo;
 	}
 }
 
@@ -48,7 +50,8 @@ export function crearLector({ url, token, fetch: f = globalThis.fetch, espera = 
 				signal
 			});
 			const cuerpo = await r.json().catch(() => ({}));
-			if (!r.ok) throw new ErrorLector(cuerpo.detail ?? `El lector respondió ${r.status}.`, r.status);
+			if (!r.ok)
+				throw new ErrorLector(cuerpo.mensaje ?? cuerpo.detail ?? `El lector respondió ${r.status}.`, r.status, cuerpo.codigo ?? '');
 			return cuerpo;
 		},
 		async salud() {

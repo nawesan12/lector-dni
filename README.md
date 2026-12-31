@@ -1,8 +1,12 @@
 # lector-dni
 
 Lee los datos del **DNI argentino** a partir de fotos del frente y el dorso: número, apellido, nombres,
-sexo, nacimiento, emisión, vencimiento, trámite y ejemplar. Cruza tres fuentes y te dice cuánto
+sexo, nacimiento, emisión, vencimiento, trámite, ejemplar y CUIL. Cruza tres fuentes y te dice cuánto
 confiar en la lectura.
+
+Se usa como **API HTTP** (Docker), **ejecutable portable**, **librería de Python** o **CLI**, y tiene
+clientes oficiales para **JavaScript/TypeScript, C#/.NET, Java/Kotlin, Go y PHP**. Cualquier otro
+lenguaje puede generar el suyo desde el [OpenAPI](esquema/openapi.json).
 
 | Fuente | Dónde está | Cómo se lee | Qué tan confiable |
 |---|---|---|---|
@@ -11,8 +15,9 @@ confiar en la lectura.
 | **Texto impreso** | frente | Tesseract | baja: sólo de respaldo |
 
 Las fotos pueden llegar en cualquier orden, torcidas, en perspectiva, con fondo y en JPG, PNG, WebP o
-HEIC (iPhone). El lector busca la tarjeta, la endereza, prueba las cuatro orientaciones y detecta solo
-qué foto es el frente y cuál el dorso.
+HEIC (iPhone). También sirven **las dos caras en una misma foto** y **PDF escaneados**. El lector busca
+cada tarjeta, la endereza, prueba las cuatro orientaciones y detecta solo qué es frente y qué es dorso.
+El **CUIL** impreso en el dorso se valida con su dígito verificador y tiene que contener el número de DNI.
 
 ```
 $ lector-dni frente.jpg dorso.heic
@@ -71,9 +76,35 @@ docker run --rm -p 8080:8080 ghcr.io/nawesan12/lector-dni
 curl -F frente=@frente.jpg -F dorso=@dorso.jpg http://localhost:8080/v1/leer
 ```
 
-Variables de entorno: `LECTOR_DNI_TOKEN` (exige `Authorization: Bearer …`), `LECTOR_DNI_CONCURRENCIA`
-(lecturas a la vez, 2 por defecto), `LECTOR_DNI_MAX_MB` (10 por defecto) y `LECTOR_DNI_SIN_WEB=1`
-(apaga la mini web). La documentación interactiva de la API está en `/docs`.
+También acepta JSON con las fotos en base64 (o data URL), cómodo desde mobile o serverless:
+
+```bash
+curl -H 'Content-Type: application/json' \
+  -d "{\"frente\": \"$(base64 < frente.jpg)\", \"dorso\": \"$(base64 < dorso.jpg)\"}" \
+  http://localhost:8080/v1/leer
+```
+
+| Variable | Para qué | Por defecto |
+|---|---|---|
+| `LECTOR_DNI_TOKEN` | exige `Authorization: Bearer …` | sin token |
+| `LECTOR_DNI_CORS` | orígenes que pueden llamarla desde el navegador (`https://miapp.com,https://otra.com` o `*`) | ninguno |
+| `LECTOR_DNI_CONCURRENCIA` | lecturas a la vez | 2 |
+| `LECTOR_DNI_MAX_MB` | tamaño máximo por archivo | 10 |
+| `LECTOR_DNI_PRESUPUESTO` | segundos máximos de OCR por lectura | 12 |
+| `LECTOR_DNI_SIN_WEB` | `1` apaga la mini web | prendida |
+
+La documentación interactiva está en `/docs` y el OpenAPI en `/openapi.json` (copia en
+[`esquema/openapi.json`](esquema/openapi.json)).
+
+**Errores** — siempre `{"codigo", "mensaje", "detail"}`. El `codigo` es estable; el mensaje, en castellano, para mostrar:
+
+| HTTP | `codigo` |
+|---|---|
+| 400 | `sin_fotos`, `demasiadas_fotos` (más de 4), `base64_invalido`, `pedido_invalido` |
+| 401 | `token_invalido` |
+| 413 | `foto_muy_pesada` |
+| 415 | `formato_no_soportado` (ni multipart ni JSON) |
+| 503 | `ocupado` (todas las lecturas en curso; reintentá) |
 
 ### 2. Ejecutable portable (sin instalar Python)
 
@@ -109,23 +140,49 @@ print(l.a_dict())  # lo mismo que devuelve la API
 
 ### 4. Desde otros lenguajes
 
-Hay clientes oficiales de la API con tipos:
+Clientes oficiales de la API, con tipos, el `codigo` de los errores y pruebas en CI:
 
-**JavaScript / TypeScript** (navegador, Node 18+, Bun, Deno), en [`clientes/js`](clientes/js):
+| Lenguaje | Carpeta | Cómo sumarlo hoy |
+|---|---|---|
+| JavaScript / TypeScript | [`clientes/js`](clientes/js) | copiá `clientes/js/src` (sin dependencias) |
+| C# / .NET 8 y .NET Standard 2.0 | [`clientes/dotnet`](clientes/dotnet) | `dotnet add reference clientes/dotnet/LectorDni` |
+| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: `com.github.nawesan12:lector-dni:<tag>` |
+| Go | [`clientes/go`](clientes/go) | `go get github.com/nawesan12/lector-dni/clientes/go` |
+| PHP 8.1+ | [`clientes/php`](clientes/php) | Composer con el repo como `vcs` |
+
+**JavaScript / TypeScript** (navegador, Node 18+, Bun, Deno):
 
 ```js
 import { crearLector } from 'lector-dni';
 
 const lector = crearLector({ url: 'http://localhost:8080', token: process.env.LECTOR_DNI_TOKEN });
 const l = await lector.leer({ frente: archivoFrente, dorso: archivoDorso }); // File, Blob, Buffer…
-if (l.ok) console.log(l.datos.numero);
+if (l.ok) console.log(l.datos.numero, l.datos.cuil);
 
 // Sin servidor, con la CLI instalada:
 import { leerLocal } from 'lector-dni/local';
 const l2 = await leerLocal(['frente.jpg', 'dorso.jpg']);
 ```
 
-**Go**, en [`clientes/go`](clientes/go):
+**C# / .NET**:
+
+```csharp
+using LectorDni;
+
+using var lector = new LectorDniCliente("http://localhost:8080", token);
+var l = await lector.LeerAsync(Foto.Frente(File.ReadAllBytes("frente.jpg")), Foto.Dorso(File.ReadAllBytes("dorso.jpg")));
+if (l.Ok && !l.Tiene("fuentes_no_coinciden")) Console.WriteLine(l.Datos.Numero);
+```
+
+**Java / Kotlin**:
+
+```java
+LectorDni lector = new LectorDni("http://localhost:8080", token);
+Lectura l = lector.leer(LectorDni.Foto.frente(frente), LectorDni.Foto.dorso(dorso));
+if (l.ok && !l.tiene("fuentes_no_coinciden")) System.out.println(l.datos.numero);
+```
+
+**Go**:
 
 ```go
 import lectordni "github.com/nawesan12/lector-dni/clientes/go"
@@ -137,7 +194,7 @@ if err == nil && l.OK && !l.Tiene("fuentes_no_coinciden") { fmt.Println(l.Datos.
 // Sin servidor: lectordni.LeerLocal(ctx, "frente.jpg", "dorso.jpg")
 ```
 
-**PHP 8.1+**, en [`clientes/php`](clientes/php):
+**PHP**:
 
 ```php
 $lector = new LectorDni\Cliente('http://localhost:8080', getenv('LECTOR_DNI_TOKEN'));
@@ -145,8 +202,10 @@ $l = $lector->leer(['frente' => '/tmp/frente.jpg', 'dorso' => '/tmp/dorso.jpg'])
 if ($l['ok']) echo $l['datos']['numero'];
 ```
 
-**Cualquier otro lenguaje**: `POST /v1/leer` con `multipart/form-data` (campos `frente`, `dorso` o
-`fotos`), o la CLI con salida JSON. La respuesta cumple [`esquema/lectura.schema.json`](esquema/lectura.schema.json).
+**Cualquier otro lenguaje**: generá un cliente desde [`esquema/openapi.json`](esquema/openapi.json)
+(`openapi-generator`, `oapi-codegen`, NSwag…), o llamá `POST /v1/leer` con multipart (campos `frente`,
+`dorso` o `fotos`) o JSON con base64. También podés usar la CLI, que imprime JSON. La respuesta cumple
+[`esquema/lectura.schema.json`](esquema/lectura.schema.json).
 
 ## Mini web de prueba
 
@@ -174,7 +233,11 @@ docker build -t lector-dni .
 ```
 
 Rendimiento orientativo: de 1 a 3 s por par de fotos en un núcleo (el código PDF417 solo tarda menos de
-1 s). Para un servidor chico, `LECTOR_DNI_CONCURRENCIA` igual a la cantidad de núcleos.
+1 s). Con fotos muy malas, el tope de `LECTOR_DNI_PRESUPUESTO` corta a los 12 s. Para un servidor chico,
+`LECTOR_DNI_CONCURRENCIA` igual a la cantidad de núcleos.
+
+Si cambiás `lector_dni/modelos.py`, regenerá los esquemas con `python empaquetar/exportar_esquemas.py`
+(una prueba avisa si quedaron desactualizados).
 
 ## Licencias
 

@@ -1,69 +1,336 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/nawesan12/lector-dni/esquema/lectura.schema.json",
-  "title": "Lectura de un DNI argentino",
-  "description": "Respuesta de POST /v1/leer y salida de la CLI `lector-dni`. Los campos sin dato van como cadena vacía.",
-  "type": "object",
-  "required": ["ok", "confianza", "datos", "fuentes", "edad", "vencido", "formato", "verificaciones", "imagenes", "avisos", "ms"],
-  "properties": {
-    "ok": {"type": "boolean", "description": "Hay número y nacimiento con confianza alta o media."},
-    "confianza": {"enum": ["alta", "media", "baja", "nula"],
-      "description": "alta: dos fuentes independientes coinciden. media: una fuente con verificación propia (PDF417 o MRZ con controles). baja: sólo OCR o fuentes que se contradicen. nula: no se leyó nada."},
-    "datos": {
-      "type": "object",
+  "$defs": {
+    "Aviso": {
       "properties": {
-        "numero": {"type": "string", "description": "Sin puntos ni ceros adelante."},
-        "apellido": {"type": "string"},
-        "nombres": {"type": "string"},
-        "sexo": {"enum": ["M", "F", "X", ""]},
-        "nacimiento": {"type": "string", "description": "AAAA-MM-DD"},
-        "emision": {"type": "string", "description": "AAAA-MM-DD"},
-        "vencimiento": {"type": "string", "description": "AAAA-MM-DD"},
-        "tramite": {"type": "string"},
-        "ejemplar": {"type": "string"},
-        "nacionalidad": {"type": "string"}
-      }
+        "codigo": {
+          "enum": [
+            "imagen_invalida",
+            "sin_tesseract",
+            "sin_pdf417",
+            "sin_mrz",
+            "fuentes_no_coinciden",
+            "nombres_sin_verificar",
+            "dni_vencido",
+            "foto_movida",
+            "reflejo",
+            "tiempo_agotado"
+          ],
+          "title": "Codigo",
+          "type": "string"
+        },
+        "mensaje": {
+          "title": "Mensaje",
+          "type": "string"
+        }
+      },
+      "required": [
+        "codigo",
+        "mensaje"
+      ],
+      "title": "Aviso",
+      "type": "object"
     },
-    "fuentes": {"type": "object", "additionalProperties": {"enum": ["pdf417", "mrz", "ocr"]},
-      "description": "De dónde salió cada dato."},
-    "edad": {"type": ["integer", "null"]},
-    "vencido": {"type": ["boolean", "null"]},
-    "formato": {"type": "string", "description": "2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío."},
-    "verificaciones": {
-      "type": "object",
+    "Datos": {
+      "description": "Datos impresos del DNI. Lo que no se leyó va como cadena vacía.",
       "properties": {
-        "pdf417": {"type": "boolean"},
-        "mrz": {"type": "boolean", "description": "La MRZ se leyó y cierran los cuatro dígitos de control."},
-        "mrz_controles": {"type": "object", "additionalProperties": {"type": "boolean"}},
-        "mrz_corregida": {"type": "boolean"},
-        "ocr_frente": {"type": "boolean"},
-        "coinciden": {"type": "object", "additionalProperties": {"type": "boolean"}}
-      }
+        "numero": {
+          "default": "",
+          "description": "Sin puntos ni ceros adelante.",
+          "examples": [
+            "30123456"
+          ],
+          "title": "Numero",
+          "type": "string"
+        },
+        "apellido": {
+          "default": "",
+          "title": "Apellido",
+          "type": "string"
+        },
+        "nombres": {
+          "default": "",
+          "title": "Nombres",
+          "type": "string"
+        },
+        "sexo": {
+          "default": "",
+          "enum": [
+            "M",
+            "F",
+            "X",
+            ""
+          ],
+          "title": "Sexo",
+          "type": "string"
+        },
+        "nacimiento": {
+          "default": "",
+          "description": "AAAA-MM-DD",
+          "examples": [
+            "1985-05-12"
+          ],
+          "title": "Nacimiento",
+          "type": "string"
+        },
+        "emision": {
+          "default": "",
+          "description": "AAAA-MM-DD",
+          "title": "Emision",
+          "type": "string"
+        },
+        "vencimiento": {
+          "default": "",
+          "description": "AAAA-MM-DD",
+          "title": "Vencimiento",
+          "type": "string"
+        },
+        "tramite": {
+          "default": "",
+          "description": "Número de trámite (11 dígitos).",
+          "title": "Tramite",
+          "type": "string"
+        },
+        "ejemplar": {
+          "default": "",
+          "description": "Letra del ejemplar (A, B, C…).",
+          "title": "Ejemplar",
+          "type": "string"
+        },
+        "nacionalidad": {
+          "default": "",
+          "title": "Nacionalidad",
+          "type": "string"
+        },
+        "cuil": {
+          "default": "",
+          "description": "CUIL impreso en el dorso (11 dígitos), validado con su verificador.",
+          "title": "Cuil",
+          "type": "string"
+        }
+      },
+      "title": "Datos",
+      "type": "object"
+    },
+    "Imagen": {
+      "properties": {
+        "indice": {
+          "title": "Indice",
+          "type": "integer"
+        },
+        "lado": {
+          "enum": [
+            "frente",
+            "dorso",
+            "ambos",
+            "desconocido"
+          ],
+          "title": "Lado",
+          "type": "string"
+        },
+        "tarjeta_encontrada": {
+          "title": "Tarjeta Encontrada",
+          "type": "boolean"
+        },
+        "tarjetas": {
+          "default": 0,
+          "description": "Tarjetas encontradas (2: frente y dorso en la misma foto o página).",
+          "title": "Tarjetas",
+          "type": "integer"
+        },
+        "paginas": {
+          "default": 1,
+          "description": "Páginas, si era un PDF.",
+          "title": "Paginas",
+          "type": "integer"
+        },
+        "nitidez": {
+          "description": "Varianza del laplaciano; menos de 60 es una foto movida.",
+          "title": "Nitidez",
+          "type": "number"
+        },
+        "reflejo": {
+          "description": "Fracción de píxeles quemados.",
+          "title": "Reflejo",
+          "type": "number"
+        },
+        "hallazgos": {
+          "items": {
+            "enum": [
+              "pdf417",
+              "mrz",
+              "ocr"
+            ],
+            "type": "string"
+          },
+          "title": "Hallazgos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "indice",
+        "lado",
+        "tarjeta_encontrada",
+        "nitidez",
+        "reflejo",
+        "hallazgos"
+      ],
+      "title": "Imagen",
+      "type": "object"
+    },
+    "Verificaciones": {
+      "properties": {
+        "pdf417": {
+          "description": "Se leyó el código PDF417.",
+          "title": "Pdf417",
+          "type": "boolean"
+        },
+        "mrz": {
+          "description": "Se leyó la MRZ y cierran sus cuatro dígitos de control.",
+          "title": "Mrz",
+          "type": "boolean"
+        },
+        "mrz_controles": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "description": "numero, nacimiento, vencimiento y compuesto.",
+          "title": "Mrz Controles",
+          "type": "object"
+        },
+        "mrz_corregida": {
+          "default": false,
+          "description": "Un campo de la MRZ se tomó de un candidato confirmado por otra fuente.",
+          "title": "Mrz Corregida",
+          "type": "boolean"
+        },
+        "ocr_frente": {
+          "default": false,
+          "description": "Se leyó el texto impreso del frente.",
+          "title": "Ocr Frente",
+          "type": "boolean"
+        },
+        "cuil": {
+          "default": false,
+          "description": "Se leyó el CUIL y cierra su dígito verificador.",
+          "title": "Cuil",
+          "type": "boolean"
+        },
+        "coinciden": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "description": "Por campo: si las fuentes que lo leyeron dicen lo mismo.",
+          "title": "Coinciden",
+          "type": "object"
+        }
+      },
+      "required": [
+        "pdf417",
+        "mrz"
+      ],
+      "title": "Verificaciones",
+      "type": "object"
+    }
+  },
+  "description": "Respuesta de POST /v1/leer y salida de la CLI `lector-dni`.",
+  "properties": {
+    "ok": {
+      "description": "Hay número y nacimiento con confianza alta o media.",
+      "title": "Ok",
+      "type": "boolean"
+    },
+    "confianza": {
+      "description": "alta: dos fuentes independientes coinciden. media: una fuente con verificación propia (PDF417 o MRZ con controles). baja: sólo OCR o fuentes que se contradicen. nula: nada.",
+      "enum": [
+        "alta",
+        "media",
+        "baja",
+        "nula"
+      ],
+      "title": "Confianza",
+      "type": "string"
+    },
+    "datos": {
+      "$ref": "#/$defs/Datos"
+    },
+    "fuentes": {
+      "additionalProperties": {
+        "enum": [
+          "pdf417",
+          "mrz",
+          "ocr"
+        ],
+        "type": "string"
+      },
+      "description": "De dónde salió cada dato.",
+      "title": "Fuentes",
+      "type": "object"
+    },
+    "edad": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Edad"
+    },
+    "vencido": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Vencido"
+    },
+    "formato": {
+      "description": "2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío.",
+      "title": "Formato",
+      "type": "string"
+    },
+    "verificaciones": {
+      "$ref": "#/$defs/Verificaciones"
     },
     "imagenes": {
-      "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "indice": {"type": "integer"},
-          "lado": {"enum": ["frente", "dorso", "desconocido"]},
-          "tarjeta_encontrada": {"type": "boolean"},
-          "nitidez": {"type": "number", "description": "Varianza del laplaciano; menos de 60 es una foto movida."},
-          "reflejo": {"type": "number", "description": "Fracción de píxeles quemados."},
-          "hallazgos": {"type": "array", "items": {"enum": ["pdf417", "mrz", "ocr"]}}
-        }
-      }
+        "$ref": "#/$defs/Imagen"
+      },
+      "title": "Imagenes",
+      "type": "array"
     },
     "avisos": {
-      "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "codigo": {"enum": ["imagen_invalida", "sin_tesseract", "sin_pdf417", "sin_mrz", "fuentes_no_coinciden", "nombres_sin_verificar", "dni_vencido", "foto_movida", "reflejo"]},
-          "mensaje": {"type": "string"}
-        }
-      }
+        "$ref": "#/$defs/Aviso"
+      },
+      "title": "Avisos",
+      "type": "array"
     },
-    "ms": {"type": "integer", "description": "Milisegundos que tardó la lectura."}
-  }
+    "ms": {
+      "description": "Milisegundos que tardó la lectura.",
+      "title": "Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "ok",
+    "confianza",
+    "datos",
+    "fuentes",
+    "edad",
+    "vencido",
+    "formato",
+    "verificaciones",
+    "imagenes",
+    "avisos",
+    "ms"
+  ],
+  "title": "Lectura de un DNI argentino",
+  "type": "object"
 }

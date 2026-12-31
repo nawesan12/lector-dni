@@ -52,6 +52,7 @@ type Datos struct {
 	Tramite      string `json:"tramite"`
 	Ejemplar     string `json:"ejemplar"`
 	Nacionalidad string `json:"nacionalidad"`
+	Cuil         string `json:"cuil"` // impreso en el dorso, validado con su verificador
 }
 
 type Verificaciones struct {
@@ -60,6 +61,7 @@ type Verificaciones struct {
 	MRZControles map[string]bool `json:"mrz_controles"`
 	MRZCorregida bool            `json:"mrz_corregida"`
 	OCRFrente    bool            `json:"ocr_frente"`
+	Cuil         bool            `json:"cuil"`
 	Coinciden    map[string]bool `json:"coinciden"`
 }
 
@@ -67,6 +69,8 @@ type Imagen struct {
 	Indice            int      `json:"indice"`
 	Lado              string   `json:"lado"`
 	TarjetaEncontrada bool     `json:"tarjeta_encontrada"`
+	Tarjetas          int      `json:"tarjetas"`
+	Paginas           int      `json:"paginas"`
 	Nitidez           float64  `json:"nitidez"`
 	Reflejo           float64  `json:"reflejo"`
 	Hallazgos         []string `json:"hallazgos"`
@@ -93,9 +97,10 @@ type Foto struct {
 	Datos []byte
 }
 
-// Error de la API.
+// Error de la API. Codigo es estable (token_invalido, sin_fotos, ocupado…).
 type Error struct {
 	Estado  int
+	Codigo  string
 	Mensaje string
 }
 
@@ -172,10 +177,15 @@ func (c *Cliente) leer(ctx context.Context, exhaustivo bool, fotos []Foto) (*Lec
 	}
 	if res.StatusCode != http.StatusOK {
 		var p struct {
-			Detail string `json:"detail"`
+			Codigo  string `json:"codigo"`
+			Mensaje string `json:"mensaje"`
+			Detail  string `json:"detail"`
 		}
 		_ = json.Unmarshal(b, &p)
-		return nil, &Error{Estado: res.StatusCode, Mensaje: p.Detail}
+		if p.Mensaje == "" {
+			p.Mensaje = p.Detail
+		}
+		return nil, &Error{Estado: res.StatusCode, Codigo: p.Codigo, Mensaje: p.Mensaje}
 	}
 	var l Lectura
 	if err := json.Unmarshal(b, &l); err != nil {

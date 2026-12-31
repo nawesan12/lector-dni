@@ -45,6 +45,8 @@
   .lado span { font-size: 13px; color: var(--suave); }
   .lado img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .lado.lleno { border-style: solid; }
+  .lado .pdf { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; font-weight: 600;
+    background: var(--hoja); overflow-wrap: anywhere; }
   .lado .quitar {
     position: absolute; top: 8px; right: 8px; z-index: 2; border: 0; border-radius: 999px;
     background: rgb(0 0 0 / .62); color: #fff; font: inherit; font-size: 13px; padding: 5px 10px; cursor: pointer;
@@ -124,7 +126,7 @@
 <main>
   <header>
     <h1>Lector de DNI argentino</h1>
-    <p>Subí o sacale una foto al frente y al dorso. Se leen el código PDF417, la zona de abajo del dorso (MRZ) y, si hace falta, el texto impreso.</p>
+    <p>Subí o sacale una foto al frente y al dorso (o las dos caras juntas, o un PDF escaneado). Se leen el código PDF417, la zona de abajo del dorso (MRZ), el CUIL y, si hace falta, el texto impreso.</p>
     <div class="privado">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
       Se procesan en tu equipo y no se guardan.
@@ -134,12 +136,12 @@
   <form id="form">
     <div class="lados">
       <label class="lado" data-lado="frente">
-        <input type="file" name="frente" accept="image/*" capture="environment" aria-label="Foto del frente">
-        <b>Frente</b><span>Tocá para elegir una foto o arrastrala</span>
+        <input type="file" name="frente" accept="image/*,application/pdf" aria-label="Foto del frente">
+        <b>Frente</b><span>Tocá para sacar o elegir una foto</span>
       </label>
       <label class="lado" data-lado="dorso">
-        <input type="file" name="dorso" accept="image/*" capture="environment" aria-label="Foto del dorso">
-        <b>Dorso</b><span>Tocá para elegir una foto o arrastrala</span>
+        <input type="file" name="dorso" accept="image/*,application/pdf" aria-label="Foto del dorso">
+        <b>Dorso</b><span>Tocá para sacar o elegir una foto</span>
       </label>
     </div>
     <div class="acciones">
@@ -188,7 +190,8 @@ const fotos = { frente: null, dorso: null };
 
 const ETIQUETAS = {
   numero: 'Número', apellido: 'Apellido', nombres: 'Nombres', sexo: 'Sexo', nacimiento: 'Nacimiento',
-  emision: 'Emisión', vencimiento: 'Vencimiento', tramite: 'Trámite', ejemplar: 'Ejemplar', nacionalidad: 'Nacionalidad'
+  emision: 'Emisión', vencimiento: 'Vencimiento', tramite: 'Trámite', ejemplar: 'Ejemplar', nacionalidad: 'Nacionalidad',
+  cuil: 'CUIL'
 };
 const CONFIANZA = {
   alta: ['Confianza alta', 'Dos fuentes independientes dicen lo mismo.'],
@@ -207,12 +210,19 @@ function fecha(iso) {
 function poner(lado, archivo) {
   fotos[lado] = archivo;
   const caja = form.querySelector(`.lado[data-lado="${lado}"]`);
-  caja.querySelectorAll('img, .quitar, .etiqueta').forEach((n) => n.remove());
+  caja.querySelectorAll('img, .pdf, .quitar, .etiqueta').forEach((n) => n.remove());
   caja.classList.toggle('lleno', !!archivo);
   if (archivo) {
-    const img = document.createElement('img');
-    img.alt = '';
-    img.src = URL.createObjectURL(archivo);
+    let img;
+    if (archivo.type === 'application/pdf') {
+      img = document.createElement('span');
+      img.className = 'pdf';
+      img.textContent = 'PDF · ' + archivo.name;
+    } else {
+      img = document.createElement('img');
+      img.alt = '';
+      img.src = URL.createObjectURL(archivo);
+    }
     const quitar = document.createElement('button');
     quitar.type = 'button'; quitar.className = 'quitar'; quitar.textContent = 'Quitar';
     quitar.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); caja.querySelector('input').value = ''; poner(lado, null); });
@@ -231,7 +241,7 @@ form.querySelectorAll('.lado').forEach((caja) => {
   caja.addEventListener('dragleave', () => caja.classList.remove('arrastrando'));
   caja.addEventListener('drop', (e) => {
     e.preventDefault(); caja.classList.remove('arrastrando');
-    const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
+    const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/') || x.type === 'application/pdf');
     if (f) poner(lado, f);
   });
 });
@@ -287,6 +297,7 @@ function mostrar(l) {
     let v = d[k] || '';
     if (['nacimiento', 'emision', 'vencimiento'].includes(k)) v = fecha(v);
     if (k === 'numero' && v) v = Number(v).toLocaleString('es-AR');
+    if (k === 'cuil' && v.length === 11) v = `${v.slice(0, 2)}-${v.slice(2, 10)}-${v.slice(10)}`;
     if (v) {
       dd.append(v);
       if (l.fuentes[k]) {
@@ -317,6 +328,7 @@ function mostrar(l) {
     ['Código PDF417', v.pdf417],
     ['MRZ con controles', v.mrz],
     ['Texto impreso', v.ocr_frente],
+    ['CUIL con verificador', v.cuil],
     ...Object.entries(v.coinciden).map(([k, ok]) => [`${ETIQUETAS[k] || k} coincide`, ok])
   ];
   const ch = $('#r-chequeos');
@@ -333,10 +345,10 @@ function mostrar(l) {
   for (const i of l.imagenes) {
     const div = document.createElement('div');
     div.className = 'foto';
-    const lado = { frente: 'Frente', dorso: 'Dorso', desconocido: 'Sin identificar' }[i.lado];
+    const lado = { frente: 'Frente', dorso: 'Dorso', ambos: 'Frente y dorso', desconocido: 'Sin identificar' }[i.lado];
     div.innerHTML = `<b></b><span></span><span></span><span></span>`;
     div.children[0].textContent = `Foto ${i.indice + 1}: ${lado}`;
-    div.children[1].textContent = i.tarjeta_encontrada ? 'Tarjeta recortada' : 'Sin recortar';
+    div.children[1].textContent = i.tarjetas > 1 ? `${i.tarjetas} tarjetas` : i.tarjeta_encontrada ? 'Tarjeta recortada' : 'Sin recortar';
     div.children[2].textContent = `Nitidez ${Math.round(i.nitidez)}${i.nitidez < 60 ? ' (movida)' : ''}`;
     div.children[3].textContent = i.hallazgos.length ? 'Leído: ' + i.hallazgos.join(', ') : 'Nada leído';
     fs.append(div);

@@ -6,7 +6,8 @@ namespace LectorDni;
 
 final class ErrorLector extends \RuntimeException
 {
-    public function __construct(string $mensaje, public readonly int $estado)
+    /** @param string $codigo código estable: token_invalido, sin_fotos, ocupado… */
+    public function __construct(string $mensaje, public readonly int $estado, public readonly string $codigo = '')
     {
         parent::__construct($mensaje, $estado);
     }

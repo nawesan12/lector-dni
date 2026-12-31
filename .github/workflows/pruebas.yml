@@ -34,3 +34,15 @@ jobs:
         working-directory: clientes/go
       - name: PHP
         run: php clientes/php/test/prueba.php
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "8.0.x"
+      - name: .NET
+        run: dotnet test clientes/dotnet/LectorDni.Tests && dotnet build clientes/dotnet/LectorDni -c Release
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Java
+        run: mvn -B -q test
+        working-directory: clientes/java

@@ -3,7 +3,7 @@ export type Confianza = 'alta' | 'media' | 'baja' | 'nula';
 export type Fuente = 'pdf417' | 'mrz' | 'ocr';
 export type CodigoAviso =
 	| 'imagen_invalida' | 'sin_tesseract' | 'sin_pdf417' | 'sin_mrz'
-	| 'fuentes_no_coinciden' | 'nombres_sin_verificar' | 'dni_vencido' | 'foto_movida' | 'reflejo';
+	| 'fuentes_no_coinciden' | 'nombres_sin_verificar' | 'dni_vencido' | 'foto_movida' | 'reflejo' | 'tiempo_agotado';
 
 export interface DatosDNI {
 	numero: string;
@@ -17,6 +17,8 @@ export interface DatosDNI {
 	tramite: string;
 	ejemplar: string;
 	nacionalidad: string;
+	/** CUIL impreso en el dorso (11 dígitos), validado con su verificador. */
+	cuil: string;
 }
 
 export interface Lectura {
@@ -33,12 +35,15 @@ export interface Lectura {
 		mrz_controles: Record<string, boolean>;
 		mrz_corregida: boolean;
 		ocr_frente: boolean;
+		cuil: boolean;
 		coinciden: Record<string, boolean>;
 	};
 	imagenes: {
 		indice: number;
-		lado: 'frente' | 'dorso' | 'desconocido';
+		lado: 'frente' | 'dorso' | 'ambos' | 'desconocido';
 		tarjeta_encontrada: boolean;
+		tarjetas: number;
+		paginas: number;
 		nitidez: number;
 		reflejo: number;
 		hallazgos: Fuente[];
@@ -51,6 +56,8 @@ export type Foto = Blob | ArrayBuffer | ArrayBufferView;
 
 export class ErrorLector extends Error {
 	estado: number;
+	/** Código estable: token_invalido, sin_fotos, foto_muy_pesada, ocupado… */
+	codigo: string;
 }
 
 export interface Lector {

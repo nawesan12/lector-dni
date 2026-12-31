@@ -1,0 +1,683 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Lector de DNI argentino",
+    "description": "Lee el DNI argentino desde fotos del frente y el dorso (o un PDF): código PDF417, MRZ con Tesseract y texto impreso, cruzados entre sí. https://github.com/nawesan12/lector-dni",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/salud": {
+      "get": {
+        "tags": [
+          "estado"
+        ],
+        "summary": "Salud",
+        "description": "Estado del servidor y modelos de Tesseract instalados.",
+        "operationId": "salud_salud_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Salud"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/leer": {
+      "post": {
+        "tags": [
+          "lectura"
+        ],
+        "summary": "Leer un DNI",
+        "description": "Lee el DNI de una o más fotos (JPG, PNG, WebP, HEIC) o un PDF escaneado. Frente y dorso pueden\nir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos.",
+        "operationId": "leer_v1_leer_post",
+        "parameters": [
+          {
+            "name": "exhaustivo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Exhaustivo"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lectura"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "frente": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Foto del frente."
+                  },
+                  "dorso": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Foto del dorso."
+                  },
+                  "fotos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "Fotos o PDF en cualquier orden (el lector detecta el lado)."
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoBase64"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          },
+          {}
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Aviso": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "imagen_invalida",
+              "sin_tesseract",
+              "sin_pdf417",
+              "sin_mrz",
+              "fuentes_no_coinciden",
+              "nombres_sin_verificar",
+              "dni_vencido",
+              "foto_movida",
+              "reflejo",
+              "tiempo_agotado"
+            ],
+            "title": "Codigo"
+          },
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "title": "Aviso"
+      },
+      "Datos": {
+        "properties": {
+          "numero": {
+            "type": "string",
+            "title": "Numero",
+            "description": "Sin puntos ni ceros adelante.",
+            "default": "",
+            "examples": [
+              "30123456"
+            ]
+          },
+          "apellido": {
+            "type": "string",
+            "title": "Apellido",
+            "default": ""
+          },
+          "nombres": {
+            "type": "string",
+            "title": "Nombres",
+            "default": ""
+          },
+          "sexo": {
+            "type": "string",
+            "enum": [
+              "M",
+              "F",
+              "X",
+              ""
+            ],
+            "title": "Sexo",
+            "default": ""
+          },
+          "nacimiento": {
+            "type": "string",
+            "title": "Nacimiento",
+            "description": "AAAA-MM-DD",
+            "default": "",
+            "examples": [
+              "1985-05-12"
+            ]
+          },
+          "emision": {
+            "type": "string",
+            "title": "Emision",
+            "description": "AAAA-MM-DD",
+            "default": ""
+          },
+          "vencimiento": {
+            "type": "string",
+            "title": "Vencimiento",
+            "description": "AAAA-MM-DD",
+            "default": ""
+          },
+          "tramite": {
+            "type": "string",
+            "title": "Tramite",
+            "description": "Número de trámite (11 dígitos).",
+            "default": ""
+          },
+          "ejemplar": {
+            "type": "string",
+            "title": "Ejemplar",
+            "description": "Letra del ejemplar (A, B, C…).",
+            "default": ""
+          },
+          "nacionalidad": {
+            "type": "string",
+            "title": "Nacionalidad",
+            "default": ""
+          },
+          "cuil": {
+            "type": "string",
+            "title": "Cuil",
+            "description": "CUIL impreso en el dorso (11 dígitos), validado con su verificador.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Datos",
+        "description": "Datos impresos del DNI. Lo que no se leyó va como cadena vacía."
+      },
+      "Error": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "Código estable para programar contra él.",
+            "examples": [
+              "token_invalido"
+            ]
+          },
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje",
+            "description": "Explicación en castellano, para mostrar."
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Igual a mensaje (compatibilidad con clientes HTTP genéricos)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensaje",
+          "detail"
+        ],
+        "title": "Error"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Imagen": {
+        "properties": {
+          "indice": {
+            "type": "integer",
+            "title": "Indice"
+          },
+          "lado": {
+            "type": "string",
+            "enum": [
+              "frente",
+              "dorso",
+              "ambos",
+              "desconocido"
+            ],
+            "title": "Lado"
+          },
+          "tarjeta_encontrada": {
+            "type": "boolean",
+            "title": "Tarjeta Encontrada"
+          },
+          "tarjetas": {
+            "type": "integer",
+            "title": "Tarjetas",
+            "description": "Tarjetas encontradas (2: frente y dorso en la misma foto o página).",
+            "default": 0
+          },
+          "paginas": {
+            "type": "integer",
+            "title": "Paginas",
+            "description": "Páginas, si era un PDF.",
+            "default": 1
+          },
+          "nitidez": {
+            "type": "number",
+            "title": "Nitidez",
+            "description": "Varianza del laplaciano; menos de 60 es una foto movida."
+          },
+          "reflejo": {
+            "type": "number",
+            "title": "Reflejo",
+            "description": "Fracción de píxeles quemados."
+          },
+          "hallazgos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "pdf417",
+                "mrz",
+                "ocr"
+              ]
+            },
+            "type": "array",
+            "title": "Hallazgos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "indice",
+          "lado",
+          "tarjeta_encontrada",
+          "nitidez",
+          "reflejo",
+          "hallazgos"
+        ],
+        "title": "Imagen"
+      },
+      "Lectura": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Hay número y nacimiento con confianza alta o media."
+          },
+          "confianza": {
+            "type": "string",
+            "enum": [
+              "alta",
+              "media",
+              "baja",
+              "nula"
+            ],
+            "title": "Confianza",
+            "description": "alta: dos fuentes independientes coinciden. media: una fuente con verificación propia (PDF417 o MRZ con controles). baja: sólo OCR o fuentes que se contradicen. nula: nada."
+          },
+          "datos": {
+            "$ref": "#/components/schemas/Datos"
+          },
+          "fuentes": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "pdf417",
+                "mrz",
+                "ocr"
+              ]
+            },
+            "type": "object",
+            "title": "Fuentes",
+            "description": "De dónde salió cada dato."
+          },
+          "edad": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edad"
+          },
+          "vencido": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vencido"
+          },
+          "formato": {
+            "type": "string",
+            "title": "Formato",
+            "description": "2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío."
+          },
+          "verificaciones": {
+            "$ref": "#/components/schemas/Verificaciones"
+          },
+          "imagenes": {
+            "items": {
+              "$ref": "#/components/schemas/Imagen"
+            },
+            "type": "array",
+            "title": "Imagenes"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/Aviso"
+            },
+            "type": "array",
+            "title": "Avisos"
+          },
+          "ms": {
+            "type": "integer",
+            "title": "Ms",
+            "description": "Milisegundos que tardó la lectura."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "confianza",
+          "datos",
+          "fuentes",
+          "edad",
+          "vencido",
+          "formato",
+          "verificaciones",
+          "imagenes",
+          "avisos",
+          "ms"
+        ],
+        "title": "Lectura de un DNI argentino",
+        "description": "Respuesta de POST /v1/leer y salida de la CLI `lector-dni`."
+      },
+      "Salud": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "tesseract": {
+            "type": "boolean",
+            "title": "Tesseract"
+          },
+          "idiomas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Idiomas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "version",
+          "tesseract",
+          "idiomas"
+        ],
+        "title": "Salud"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Verificaciones": {
+        "properties": {
+          "pdf417": {
+            "type": "boolean",
+            "title": "Pdf417",
+            "description": "Se leyó el código PDF417."
+          },
+          "mrz": {
+            "type": "boolean",
+            "title": "Mrz",
+            "description": "Se leyó la MRZ y cierran sus cuatro dígitos de control."
+          },
+          "mrz_controles": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Mrz Controles",
+            "description": "numero, nacimiento, vencimiento y compuesto."
+          },
+          "mrz_corregida": {
+            "type": "boolean",
+            "title": "Mrz Corregida",
+            "description": "Un campo de la MRZ se tomó de un candidato confirmado por otra fuente.",
+            "default": false
+          },
+          "ocr_frente": {
+            "type": "boolean",
+            "title": "Ocr Frente",
+            "description": "Se leyó el texto impreso del frente.",
+            "default": false
+          },
+          "cuil": {
+            "type": "boolean",
+            "title": "Cuil",
+            "description": "Se leyó el CUIL y cierra su dígito verificador.",
+            "default": false
+          },
+          "coinciden": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Coinciden",
+            "description": "Por campo: si las fuentes que lo leyeron dicen lo mismo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "pdf417",
+          "mrz"
+        ],
+        "title": "Verificaciones"
+      },
+      "PedidoBase64": {
+        "description": "Alternativa a multipart: las fotos en base64 (o data URL), cómodo desde mobile o serverless.",
+        "properties": {
+          "frente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Foto o PDF en base64 o «data:image/jpeg;base64,…».",
+            "title": "Frente"
+          },
+          "dorso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dorso"
+          },
+          "fotos": {
+            "description": "Fotos en cualquier orden.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fotos",
+            "type": "array"
+          },
+          "exhaustivo": {
+            "default": false,
+            "description": "Leer también el texto impreso del frente para cruzarlo.",
+            "title": "Exhaustivo",
+            "type": "boolean"
+          }
+        },
+        "title": "PedidoBase64",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Sólo si el servidor tiene LECTOR_DNI_TOKEN."
+      }
+    }
+  }
+}

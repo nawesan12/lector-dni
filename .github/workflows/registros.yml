@@ -1,0 +1,73 @@
+name: registros
+
+# En cada tag vX.Y.Z publica los paquetes en los registros cuyos accesos estén configurados.
+# Uno sin configurar se saltea (no falla la release):
+#   PyPI   → «trusted publisher» en pypi.org para este repo y el workflow registros.yml (sin secreto)
+#   npm    → secreto NPM_TOKEN
+#   NuGet  → secreto NUGET_API_KEY
+#   Go     → automático: tag clientes/go/vX.Y.Z (los módulos de Go se bajan directo de GitHub)
+#   PHP    → Packagist indexa el repo solo una vez dado de alta (composer.json en la raíz)
+#   Java   → JitPack arma el tag solo (jitpack.yml)
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install build && python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  npm:
+    runs-on: ubuntu-latest
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org
+      - name: Publicar
+        if: env.NODE_AUTH_TOKEN != ''
+        working-directory: clientes/js
+        run: |
+          npm version --no-git-tag-version "${GITHUB_REF_NAME#v}" || true
+          npm publish --provenance --access public
+
+  nuget:
+    runs-on: ubuntu-latest
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publicar
+        if: env.NUGET_API_KEY != ''
+        working-directory: clientes/dotnet
+        run: |
+          dotnet pack LectorDni -c Release -p:Version="${GITHUB_REF_NAME#v}" -o paquetes
+          dotnet nuget push "paquetes/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tag del submódulo de Go
+        run: |
+          git tag "clientes/go/${GITHUB_REF_NAME}" "$GITHUB_SHA"
+          git push origin "clientes/go/${GITHUB_REF_NAME}"

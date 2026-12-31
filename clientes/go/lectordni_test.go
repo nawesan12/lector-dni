@@ -14,7 +14,7 @@ func TestLeer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer secreto" {
 			w.WriteHeader(401)
-			io.WriteString(w, `{"detail":"Falta el token o no es válido."}`)
+			io.WriteString(w, `{"codigo":"token_invalido","mensaje":"Falta el token o no es válido."}`)
 			return
 		}
 		if err := r.ParseMultipartForm(1 << 20); err != nil || r.MultipartForm.File["frente"] == nil || r.MultipartForm.File["dorso"] == nil {
@@ -39,7 +39,7 @@ func TestLeer(t *testing.T) {
 
 	_, err = Nuevo(srv.URL, "otro").Leer(context.Background(), Foto{Datos: []byte{1}})
 	var e *Error
-	if !errors.As(err, &e) || e.Estado != 401 || !strings.Contains(e.Mensaje, "token") {
+	if !errors.As(err, &e) || e.Estado != 401 || e.Codigo != "token_invalido" || !strings.Contains(e.Mensaje, "token") {
 		t.Fatalf("error: %v", err)
 	}
 }

@@ -37,10 +37,10 @@ test('manda las fotos en multipart con el token', async () => {
 test('un error de la API es ErrorLector con el estado', async () => {
 	const s = await servidor((req, res) => {
 		res.statusCode = 401;
-		res.end(JSON.stringify({ detail: 'Falta el token o no es válido.' }));
+		res.end(JSON.stringify({ codigo: 'token_invalido', mensaje: 'Falta el token o no es válido.' }));
 	});
 	const lector = crearLector({ url: `http://127.0.0.1:${s.address().port}` });
-	await assert.rejects(lector.leer([new Uint8Array([1])]), (e) => e instanceof ErrorLector && e.estado === 401);
+	await assert.rejects(lector.leer([new Uint8Array([1])]), (e) => e instanceof ErrorLector && e.estado === 401 && e.codigo === 'token_invalido');
 	s.close();
 });
 
