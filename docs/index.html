@@ -3,451 +3,808 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lector-dni · Leé el DNI argentino desde fotos</title>
+<title>lector-dni — el DNI argentino, leído</title>
 <meta name="description" content="Lee el DNI argentino desde fotos del frente y el dorso: código PDF417, MRZ y texto impreso, cruzados entre sí. Libre, en tu servidor, con clientes en nueve lenguajes.">
-<meta name="color-scheme" content="light dark">
-<meta property="og:title" content="lector-dni">
-<meta property="og:description" content="Lee el DNI argentino desde fotos. Libre y en tu servidor.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='7' width='28' height='18' rx='3' fill='%231f4fd1'/%3E%3Crect x='6' y='18' width='20' height='2' rx='1' fill='white'/%3E%3Crect x='6' y='12' width='8' height='2' rx='1' fill='white'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#74ACDF">
+<meta property="og:title" content="lector-dni — el DNI argentino, leído">
+<meta property="og:description" content="PDF417, MRZ y texto impreso, cruzados entre sí. Libre y en tu servidor.">
+<link rel="icon" href="img/sol.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --fondo: #f6f5f1; --hoja: #ffffff; --tinta: #1b1d22; --suave: #5d6270; --linea: #e2e0d8;
-    --acento: #1f4fd1; --acento-f: #e8eefc; --codigo: #f0efea;
-    --alta: #13795b; --media: #9a6700; --baja: #b42318; --nula: #5d6270;
-    --alta-f: #e3f4ec; --media-f: #fbf0d9; --baja-f: #fde8e6; --nula-f: #eceae4;
-    --radio: 12px;
-    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --fondo: #111317; --hoja: #1a1d23; --tinta: #eceef2; --suave: #9aa0ad; --linea: #2b2f38;
-      --acento: #7aa2ff; --acento-f: #1b2540; --codigo: #15181d;
-      --alta: #5fd3a5; --media: #f0c060; --baja: #ff8a80; --nula: #9aa0ad;
-      --alta-f: #12302a; --media-f: #33290f; --baja-f: #3a1a18; --nula-f: #23262d;
-    }
+    --celeste: #74ACDF; --celeste-claro: #CFE3F5; --celeste-hondo: #1F5FA8; --noche: #0B1D36; --noche-2: #12294A;
+    --sol: #F6B40E; --sol-hondo: #85340A; --papel: #F6F9FD; --tinta: #0E1726; --suave: #4D5B70; --linea: #D9E4F0;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --display: "Bricolage Grotesque", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--fondo); color: var(--tinta); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  a { color: var(--acento); text-underline-offset: 3px; }
-  code, pre { font-family: var(--mono); font-size: .875em; }
-  :not(pre) > code { background: var(--codigo); border: 1px solid var(--linea); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  html { -webkit-text-size-adjust: 100%; }
+  html.lenis, html.lenis body { height: auto; }
+  .lenis.lenis-smooth { scroll-behavior: auto !important; }
+  body { margin: 0; background: var(--papel); color: var(--tinta); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
+  a { color: var(--celeste-hondo); text-underline-offset: 3px; }
+  h1, h2, h3 { font-family: var(--display); line-height: 1.02; letter-spacing: -.03em; text-wrap: balance; margin: 0; }
   p, li { text-wrap: pretty; }
-  h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
+  code, pre { font-family: var(--mono); }
+  :not(pre) > code { font-size: .86em; background: #fff; border: 1px solid var(--linea); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  img { display: block; max-width: 100%; }
 
-  /* Barra de arriba */
-  .barra { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--fondo) 88%, transparent);
-    backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--linea); }
-  .barra-in { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 20px; height: 56px; }
-  .marca { font-weight: 700; color: var(--tinta); text-decoration: none; display: flex; align-items: center; gap: 8px; flex: none; }
-  .marca svg { flex: none; }
-  .barra nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-left: auto; }
-  .barra nav::-webkit-scrollbar { display: none; }
-  .barra nav a { color: var(--suave); text-decoration: none; font-size: 14px; padding: 8px 10px; border-radius: 8px; white-space: nowrap; }
-  .barra nav a:hover, .barra nav a[aria-current="true"] { color: var(--tinta); background: var(--hoja); }
-  @media (max-width: 760px) {
-    .barra-in { flex-wrap: wrap; height: auto; padding: 10px 16px 6px; gap: 4px; }
-    .barra nav { margin: 0 -16px; padding: 0 12px 4px; width: calc(100% + 32px); }
+  /* ---------- barra ---------- */
+  .barra { position: fixed; inset: 0 0 auto; z-index: 50; display: flex; align-items: center; gap: 18px; padding: 14px clamp(16px, 4vw, 40px); transition: background .3s, box-shadow .3s; }
+  .barra.solida { background: rgb(246 249 253 / .82); backdrop-filter: blur(14px) saturate(1.5); -webkit-backdrop-filter: blur(14px) saturate(1.5); box-shadow: 0 1px 0 var(--linea); }
+  .marca { display: flex; align-items: center; gap: 10px; font: 700 18px var(--display); color: #fff; text-decoration: none; letter-spacing: -.02em; }
+  .marca img { width: 30px; height: 30px; animation: girar 40s linear infinite; }
+  .barra nav { margin-left: auto; display: flex; gap: 2px; }
+  .barra nav a { color: #E8EEF6; text-decoration: none; font-size: 15px; font-weight: 500; padding: 8px 12px; border-radius: 999px; }
+  .barra nav a:hover { background: rgb(255 255 255 / .1); }
+  .barra.solida .marca, .barra.solida nav a:not(.gh) { color: var(--noche); }
+  .barra.solida nav a:hover { background: rgb(116 172 223 / .18); }
+  .barra .gh { background: #fff; color: #08080B; }
+  .barra.solida .gh { background: var(--noche); color: #fff; }
+  .barra .gh:hover { background: var(--noche-2); }
+  @media (max-width: 760px) { .barra nav a:not(.gh) { display: none; } }
+  @keyframes girar { to { transform: rotate(360deg); } }
+
+  /* ---------- portada: la foto, y la tarjeta que sale de la mano ---------- */
+  .escena { position: relative; height: 100svh; min-height: 620px; overflow: hidden; background: #08080B; color: #fff; }
+  .foto { position: absolute; right: 0; top: 0; bottom: 0; width: max(58%, 75svh); transform-origin: 52% 70%; will-change: transform, opacity; }
+  .foto picture, .foto img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 74%; }
+  .foto::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, #08080B 0%, rgb(8 8 11 / .6) 14%, transparent 34%), linear-gradient(0deg, rgb(8 8 11 / .35), transparent 22%); }
+  .luz { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(60% 50% at 68% 50%, rgb(116 172 223 / .22), transparent 70%); }
+
+  .t3d { position: absolute; z-index: 3; left: 66%; top: 50%; width: min(660px, 46vw); translate: -50% -50%; perspective: 1800px; opacity: 0; pointer-events: none; }
+  .t3d-incl { position: relative; transform-style: preserve-3d; will-change: transform; }
+  .t3d-giro { position: relative; aspect-ratio: 1400 / 842; transform-style: preserve-3d; will-change: transform; }
+  .t3d .capa { position: absolute; inset: 0; border-radius: 4.5% / 7.4%; transform: translateZ(var(--z));
+    background: linear-gradient(180deg, #F4F7FB, #D5DFEB); box-shadow: inset 0 0 0 1px rgb(120 140 170 / .25); }
+  .t3d .capa.osc { background: linear-gradient(180deg, #E3EAF3, #C3CFDE); }
+  .t3d .sombra { position: absolute; left: 6%; right: 6%; bottom: -14%; height: 18%; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / .55), transparent);
+    filter: blur(14px); transform: translateZ(-60px) rotateX(90deg); pointer-events: none; }
+  .t3d .holo { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: color-dodge; opacity: .38;
+    background:
+      radial-gradient(circle at var(--mx, 30%) var(--my, 30%), rgb(255 255 255 / .55), transparent 38%),
+      linear-gradient(calc(110deg + var(--ang, 0deg)), rgb(116 172 223 / 0) 20%, rgb(116 172 223 / .5) 35%, rgb(214 179 230 / .5) 47%, rgb(246 180 14 / .35) 58%, rgb(116 172 223 / 0) 72%);
+    background-size: 100% 100%, 220% 220%; background-position: 0 0, var(--hx, 50%) var(--hy, 50%); }
+  .t3d .cara { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 4.5% / 7.4%; overflow: hidden; transform: translateZ(6.5px);
+    box-shadow: 0 50px 90px -30px rgb(0 0 0 / .85), 0 0 0 1px rgb(255 255 255 / .06); }
+  .t3d .cara img { width: 100%; height: 100%; display: block; }
+  .t3d .dorso { transform: rotateY(180deg) translateZ(6.5px); }
+  .t3d .brillo { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: soft-light;
+    background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / .55) 48%, transparent 62%); background-size: 250% 100%; background-position: 120% 0; }
+  .haz { position: absolute; left: -2%; right: -2%; top: 0; height: 2px; background: #fff; opacity: 0; border-radius: 2px; z-index: 3;
+    box-shadow: 0 0 8px 2px #fff, 0 0 26px 8px var(--celeste), 0 0 70px 22px rgb(116 172 223 / .5); }
+  .resalte { position: absolute; z-index: 2; border: 2px solid var(--celeste); border-radius: 6px; background: rgb(116 172 223 / .16); opacity: 0;
+    box-shadow: 0 0 0 4px rgb(116 172 223 / .2), 0 0 26px rgb(116 172 223 / .5); }
+  .resalte.ctl { border-color: var(--sol); background: rgb(246 180 14 / .28); box-shadow: 0 0 0 3px rgb(246 180 14 / .25), 0 0 20px rgb(246 180 14 / .6); }
+  .etiqueta { position: absolute; z-index: 4; font: 600 12px var(--mono); padding: 6px 11px; border-radius: 999px; white-space: nowrap; opacity: 0; color: #08080B; background: var(--celeste); }
+  .etiqueta.sol { background: var(--sol); }
+
+  .texto { position: absolute; z-index: 4; left: clamp(20px, 6vw, 96px); top: 50%; translate: 0 -50%; width: min(620px, 50vw); }
+  .rotulo-h { display: inline-flex; align-items: center; gap: 10px; font: 600 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #C9D6E6; }
+  .rotulo-h .cinta-ar { width: 30px; height: 18px; border-radius: 3px; background: linear-gradient(180deg, var(--celeste) 0 33.3%, #fff 33.3% 66.6%, var(--celeste) 66.6%); position: relative; flex: none; }
+  .rotulo-h .cinta-ar::after { content: ""; position: absolute; width: 6px; height: 6px; left: 12px; top: 6px; border-radius: 50%; background: var(--sol); }
+  .texto h1 { font-size: clamp(56px, 8.4vw, 132px); font-weight: 800; color: #fff; margin: 18px 0 22px; line-height: .95; }
+  .texto h1 em { font-style: normal; color: var(--celeste); }
+  .texto p { font-size: clamp(18px, 1.6vw, 21px); line-height: 1.5; color: #C9D3E0; margin: 0 0 30px; max-width: 34ch; text-wrap: balance; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .comando { display: inline-flex; align-items: center; gap: 12px; font: 500 14px var(--mono); color: #E8EEF6; background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .16);
+    border-radius: 12px; padding: 0 8px 0 16px; min-height: 48px; max-width: 100%; }
+  .comando code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .comando code b { color: var(--celeste); font-weight: 500; }
+  .comando button { font: 600 12px system-ui; color: #08080B; background: var(--celeste); border: 0; border-radius: 8px; padding: 8px 11px; cursor: pointer; flex: none; }
+  .boton-gh { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 12px; background: #fff; color: #08080B; font-weight: 700; text-decoration: none; }
+
+  .salida-caja { position: absolute; z-index: 5; left: clamp(20px, 5vw, 80px); top: 0; bottom: 0; display: flex; align-items: center; pointer-events: none; }
+  .salida { width: min(470px, 36vw); opacity: 0;
+    background: rgb(14 22 38 / .94); border: 1px solid rgb(116 172 223 / .3); color: #DDE9F7;
+    border-radius: 18px; padding: 20px 22px; font: 14px/1.65 var(--mono); box-shadow: 0 40px 80px -30px rgb(0 0 0 / .8); }
+  .salida .titulo-s { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--celeste); margin-bottom: 12px; display: flex; justify-content: space-between; gap: 12px; }
+  .salida .k { color: var(--celeste); } .salida .s { color: #FFE3A3; } .salida .n { color: #A7E3C4; }
+  .salida .media { color: #08080B; background: var(--sol); padding: 0 7px; border-radius: 999px; }
+  .salida pre { margin: 0; white-space: pre-wrap; font: inherit; }
+  .salida .nota-s { margin: 12px 0 0; font: 12px/1.5 system-ui; color: #8FA3BD; }
+  .bajar { position: absolute; z-index: 5; left: clamp(20px, 6vw, 96px); bottom: 26px; font: 600 12px var(--mono); color: #8FA3BD; letter-spacing: .1em; text-transform: uppercase; }
+
+  @media (max-width: 900px), (max-aspect-ratio: 1/1) {
+    .foto { right: auto; left: 50%; top: auto; bottom: 0; height: auto; width: max(112vw, 56svh); aspect-ratio: 3 / 4; translate: -50% 0; }
+    .foto::after { background: linear-gradient(180deg, #08080B 0%, rgb(8 8 11 / .55) 24%, transparent 46%); }
+    .texto { top: clamp(84px, 13svh, 130px); translate: 0 0; width: auto; right: 20px; }
+    .texto h1 { font-size: clamp(50px, 15vw, 96px); margin: 14px 0 14px; }
+    .texto p { font-size: 17px; margin-bottom: 20px; }
+    .acciones .boton-gh { display: none; }
+    .comando { font-size: 12.5px; }
+    .t3d { left: 50%; top: 30%; width: min(560px, 90vw); }
+    .salida-caja { left: 16px; right: 16px; top: calc(24svh + 22vw + 18px); bottom: auto; align-items: flex-start; }
+    .salida { width: 100%; font-size: 11.5px; padding: 14px 16px; }
+    .salida .nota-s { display: none; }
+    .etiqueta { font-size: 10.5px; }
+    .bajar { display: none; }
   }
 
-  main { max-width: 1120px; margin: 0 auto; padding: 0 20px 80px; }
-  section { padding-top: 56px; }
-  .angosto { max-width: 760px; }
-  h2 { font-size: 28px; margin: 0 0 12px; letter-spacing: -.01em; }
-  h3 { font-size: 18px; margin: 32px 0 8px; }
-  .bajada { color: var(--suave); margin: 0 0 24px; font-size: 17px; max-width: 62ch; }
+  /* ---------- secciones ---------- */
+  .ancho { max-width: 1180px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 40px); }
+  section { position: relative; }
+  .rotulo { font: 600 13px var(--mono); color: var(--celeste-hondo); letter-spacing: .08em; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
+  .rotulo::before { content: ""; width: 26px; height: 2px; background: var(--sol); }
+  .titulo { font-size: clamp(38px, 6.4vw, 84px); font-weight: 800; color: var(--noche); margin: 14px 0 18px; }
+  .bajada { font-size: clamp(17px, 1.7vw, 20px); color: var(--suave); max-width: 52ch; margin: 0; }
 
-  /* Portada */
-  .portada { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: center; padding: 72px 0 24px; }
-  .portada h1 { font-size: clamp(36px, 5.4vw, 56px); margin: 0 0 16px; letter-spacing: -.025em; }
-  .portada p.lema { font-size: 19px; color: var(--suave); margin: 0 0 28px; max-width: 34ch; text-wrap: balance; }
-  .botones { display: flex; flex-wrap: wrap; gap: 10px; }
-  .boton { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 15px; }
-  .boton.lleno { background: var(--acento); color: var(--hoja); }
-  .boton.borde { border: 1px solid var(--linea); color: var(--tinta); background: var(--hoja); }
-  @media (prefers-color-scheme: dark) { .boton.lleno { color: #0d1320; } }
+  /* Bandera como separador */
+  .bandera { height: 54px; background: linear-gradient(180deg, var(--celeste) 0 33.3%, #fff 33.3% 66.6%, var(--celeste) 66.6%); position: relative; overflow: hidden; }
+  .bandera img { position: absolute; height: 34px; top: 10px; left: 50%; translate: -50% 0; animation: girar 30s linear infinite; }
 
-  /* La tarjeta con la MRZ */
-  .tarjeta { background: var(--hoja); border: 1px solid var(--linea); border-radius: 18px; padding: 22px; box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 20px 40px -20px rgb(0 0 0 / .18); aspect-ratio: 85.6 / 54; display: flex; flex-direction: column; justify-content: flex-end; position: relative; overflow: hidden; }
-  .tarjeta::before { content: ""; position: absolute; inset: 0 0 46% 0;
-    background: repeating-radial-gradient(circle at 18% 30%, transparent 0 9px, color-mix(in srgb, var(--acento) 9%, transparent) 9px 10px); }
-  .tarjeta .rotulo { position: absolute; top: 18px; left: 22px; right: 22px; display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
-  .mrz { position: relative; background: none; border: 0; padding: 0; overflow: visible; border-radius: 0; font-family: var(--mono); font-size: clamp(10px, 3.7vw, 15px); line-height: 1.55; letter-spacing: .06em; white-space: pre; color: var(--tinta); margin: 0; }
-  .mrz b { color: var(--acento); font-weight: 700; background: var(--acento-f); border-radius: 3px; }
-  .pie-tarjeta { font-size: 13px; color: var(--suave); margin: 12px 2px 0; text-wrap: balance; }
-  @media (max-width: 860px) { .portada { grid-template-columns: 1fr; gap: 32px; padding-top: 40px; } }
+  /* Tres fuentes */
+  .fuentes { padding: clamp(90px, 12vw, 150px) 0 40px; }
+  .tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 56px; }
+  .fuente { position: relative; background: #fff; border: 1px solid var(--linea); border-radius: 22px; padding: 26px; overflow: hidden; }
+  .fuente .zoom { height: 150px; border-radius: 12px; margin: -6px -6px 22px; overflow: hidden; position: relative; background: #EEF5FC; display: grid; place-items: center; }
+  .fuente .zoom img { width: 86%; height: 64%; }
+  .fuente .zoom .mrzz { font: 500 clamp(10px, 1.1vw, 12px)/1.5 var(--mono); letter-spacing: .05em; white-space: pre; color: #111; }
+  .fuente .zoom .mrzz i { font-style: normal; background: var(--sol); border-radius: 2px; }
+  .fuente .zoom .txt { font: 700 22px var(--display); color: var(--noche); text-align: left; line-height: 1.25; }
+  .fuente .zoom .txt small { display: block; font: 500 11px system-ui; color: #5B7293; }
+  .fuente h3 { font-size: 26px; color: var(--noche); }
+  .fuente .donde { font: 600 12px var(--mono); color: var(--celeste-hondo); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 8px; }
+  .fuente p { color: var(--suave); margin: 10px 0 0; font-size: 16px; }
+  .fuente .nivel { margin-top: 18px; height: 6px; border-radius: 6px; background: #E6EEF7; overflow: hidden; }
+  .fuente .nivel span { display: block; height: 100%; background: linear-gradient(90deg, var(--celeste), var(--celeste-hondo)); border-radius: 6px; transform-origin: left; }
+  @media (max-width: 900px) { .tres { grid-template-columns: 1fr; } }
 
-  /* Fuentes */
-  .tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-  .caja { background: var(--hoja); border: 1px solid var(--linea); border-radius: var(--radio); padding: 18px; }
-  .caja h3 { margin: 0 0 6px; font-size: 16px; }
-  .caja p { margin: 0; color: var(--suave); font-size: 15px; }
-  .caja .donde { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin-bottom: 10px; display: block; }
-  @media (max-width: 760px) { .tres { grid-template-columns: 1fr; } }
+  /* Regla de oro */
+  .regla { margin: clamp(80px, 10vw, 130px) 0 0; padding: clamp(60px, 8vw, 100px) 0; background: var(--noche); color: #fff; overflow: hidden; }
+  .regla .sol-fondo { position: absolute; width: 760px; right: -220px; top: -120px; opacity: .14; }
+  .regla .sol-fondo img { width: 100%; animation: girar 160s linear infinite reverse; }
+  .regla blockquote { margin: 0; font: 800 clamp(34px, 5.6vw, 76px)/1.04 var(--display); letter-spacing: -.03em; max-width: 17ch; text-wrap: balance; position: relative; }
+  .regla blockquote em { font-style: normal; color: var(--sol); }
+  .regla p { color: #B9CBE2; max-width: 56ch; font-size: 18px; margin: 26px 0 0; position: relative; }
 
-  /* Código */
-  .bloque { position: relative; margin: 12px 0 20px; }
-  pre { margin: 0; background: var(--codigo); border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px 18px; overflow-x: auto; line-height: 1.55; tab-size: 2; }
-  .copiar { position: absolute; top: 8px; right: 8px; font: 600 12px/1 system-ui, sans-serif; color: var(--suave); background: var(--hoja); border: 1px solid var(--linea); border-radius: 7px; padding: 7px 9px; cursor: pointer; opacity: 0; transition: opacity .15s; }
-  .bloque:hover .copiar, .copiar:focus-visible { opacity: 1; }
+  /* Confianza */
+  .confianza { padding: clamp(90px, 12vw, 150px) 0 0; }
+  .niveles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
+  .nivel-c { border-radius: 20px; padding: 22px; min-height: 220px; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+  .nivel-c h3 { font-size: 34px; }
+  .nivel-c p { margin: auto 0 0; font-size: 15px; }
+  .nivel-c .ok { font: 600 12px var(--mono); margin: 8px 0 18px; opacity: .8; }
+  .n-alta { background: #DDF3E8; color: #0F4D35; } .n-media { background: #FCEFCF; color: #6B4A00; }
+  .n-baja { background: #FCE3E0; color: #8A1C12; } .n-nula { background: #E7ECF2; color: #3A4658; }
+  .nivel-c .barras { display: flex; gap: 4px; margin-top: 6px; }
+  .nivel-c .barras i { flex: 1; height: 8px; border-radius: 4px; background: currentColor; opacity: .18; }
+  .nivel-c .barras i.si { opacity: .9; }
+  @media (max-width: 900px) { .niveles { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .niveles { grid-template-columns: 1fr; } .nivel-c { min-height: 0; } .nivel-c p { margin-top: 12px; } }
+
+  /* Empezar: terminal */
+  .empezar { padding: clamp(90px, 12vw, 150px) 0 0; }
+  .dos { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(28px, 5vw, 64px); align-items: center; }
+  @media (max-width: 900px) { .dos { grid-template-columns: 1fr; } }
+  .terminal { background: var(--noche); border-radius: 18px; padding: 18px 20px 22px; color: #DDE9F7; font: 14px/1.7 var(--mono); box-shadow: 0 40px 80px -40px rgb(11 29 54 / .8); position: relative; overflow: hidden; }
+  .terminal .cab { display: flex; gap: 7px; margin-bottom: 14px; }
+  .terminal .cab i { width: 11px; height: 11px; border-radius: 50%; background: #2A4064; }
+  .terminal .cab i:nth-child(1) { background: var(--celeste); } .terminal .cab i:nth-child(2) { background: #fff; } .terminal .cab i:nth-child(3) { background: var(--celeste); }
+  .terminal pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }
+  .terminal .p { color: var(--sol); } .terminal .c { color: #7F93B1; } .terminal .k { color: var(--celeste); } .terminal .s { color: #FFE3A3; }
+  .cursor { display: inline-block; width: .6em; height: 1.1em; background: var(--celeste); vertical-align: -2px; animation: titilar 1s steps(1) infinite; }
+  @keyframes titilar { 50% { opacity: 0; } }
+  .puntos { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 14px; }
+  .puntos li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; color: var(--suave); }
+  .puntos li::before { content: ""; width: 22px; height: 22px; margin-top: 2px; background: url(img/sol.svg) center / contain no-repeat; }
+  .puntos b { color: var(--noche); }
+
+  /* Referencia */
+  .referencia { padding: clamp(90px, 12vw, 150px) 0 0; }
+  .ref { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); margin-top: 48px; }
+  .ref aside { position: sticky; top: 90px; align-self: start; }
+  .ref aside a { display: block; padding: 8px 0 8px 14px; border-left: 2px solid var(--linea); color: var(--suave); text-decoration: none; font-weight: 500; }
+  .ref aside a.activo { border-color: var(--celeste-hondo); color: var(--noche); }
+  .ref h3 { font-size: 30px; color: var(--noche); margin: 0 0 14px; padding-top: 8px; }
+  .ref .bloque-ref { margin-bottom: 64px; scroll-margin-top: 90px; }
+  .ref p { color: var(--suave); }
+  .codigo { position: relative; margin: 14px 0 18px; }
+  .codigo pre { margin: 0; background: var(--noche); color: #DDE9F7; border-radius: 14px; padding: 18px 20px; overflow-x: auto; font-size: 13.5px; line-height: 1.6; }
+  .codigo .k { color: var(--celeste); } .codigo .s { color: #FFE3A3; } .codigo .n { color: #A7E3C4; } .codigo .c { color: #7F93B1; }
+  .copiar { position: absolute; top: 10px; right: 10px; font: 600 12px system-ui; color: #DDE9F7; background: #1C3458; border: 0; border-radius: 8px; padding: 7px 10px; cursor: pointer; opacity: 0; transition: opacity .2s; }
+  .codigo:hover .copiar, .copiar:focus-visible { opacity: 1; }
   @media (hover: none) { .copiar { opacity: 1; } }
-  .c { color: var(--suave); }
-
-  /* Tablas */
-  .tabla { overflow-x: auto; margin: 12px 0 20px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--hoja); }
+  .tabla { overflow-x: auto; margin: 14px 0 18px; background: #fff; border: 1px solid var(--linea); border-radius: 14px; }
   table { border-collapse: collapse; width: 100%; font-size: 15px; }
-  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--linea); vertical-align: top; }
   tr:last-child td { border-bottom: 0; }
-  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); font-weight: 600; background: color-mix(in srgb, var(--fondo) 60%, var(--hoja)); }
-  .sello { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
-  .s-alta { color: var(--alta); background: var(--alta-f); } .s-media { color: var(--media); background: var(--media-f); }
-  .s-baja { color: var(--baja); background: var(--baja-f); } .s-nula { color: var(--nula); background: var(--nula-f); }
+  th { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--celeste-hondo); background: #F1F6FC; }
+  td:first-child { white-space: nowrap; }
+  @media (max-width: 900px) { .ref { grid-template-columns: 1fr; } .ref aside { display: none; } }
 
-  /* Pestañas de lenguajes */
-  .pestanas { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linea); margin-top: 8px; }
-  .pestanas::-webkit-scrollbar { display: none; }
-  .pestanas button { font: 500 14px/1 system-ui, sans-serif; color: var(--suave); background: none; border: 0; border-bottom: 2px solid transparent; padding: 12px 12px 11px; cursor: pointer; white-space: nowrap; min-height: 44px; }
-  .pestanas button[aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--acento); }
-  .pestanas button:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; border-radius: 6px; }
-  .panel { padding-top: 8px; }
+  /* Clientes */
+  .clientes { padding: clamp(90px, 12vw, 150px) 0 0; overflow: hidden; }
+  .cinta { display: flex; gap: 18px; width: max-content; margin: 44px 0 0; animation: cinta 36s linear infinite; }
+  .cinta span { font: 800 clamp(40px, 6vw, 84px) var(--display); letter-spacing: -.03em; color: var(--noche); white-space: nowrap; }
+  .cinta span:nth-child(even) { color: transparent; -webkit-text-stroke: 1.5px var(--celeste-hondo); }
+  .cinta span::after { content: "✺"; color: var(--sol); margin-left: 18px; -webkit-text-stroke: 0; font-size: .6em; vertical-align: .25em; }
+  @keyframes cinta { to { transform: translateX(-50%); } }
+  .pestanas { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 48px; }
+  .pestanas button { font: 600 14px system-ui; color: var(--noche); background: #fff; border: 1px solid var(--linea); border-radius: 999px; padding: 10px 16px; cursor: pointer; min-height: 44px; transition: background .2s, color .2s; }
+  .pestanas button[aria-selected="true"] { background: var(--noche); color: #fff; border-color: var(--noche); }
+  .pestanas button:focus-visible { outline: 3px solid var(--sol); outline-offset: 2px; }
+  .panel { margin-top: 18px; max-width: 860px; }
   .panel[hidden] { display: none; }
-  .panel p { margin: 14px 0 0; color: var(--suave); font-size: 15px; }
+  .panel p { color: var(--suave); margin: 0 0 8px; }
 
-  .nota { border-left: 3px solid var(--acento); background: var(--acento-f); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 16px 0; font-size: 15px; }
-  ul.lista { padding-left: 20px; } ul.lista li { margin: 6px 0; }
+  /* MCP */
+  .mcp { padding: clamp(90px, 12vw, 150px) 0 0; }
+  .mcp-caja { background: linear-gradient(135deg, var(--celeste) 0%, #A9CDEE 100%); border-radius: 32px; padding: clamp(28px, 5vw, 64px); position: relative; overflow: hidden; color: var(--noche); }
+  .mcp-caja .sol-mcp { position: absolute; width: 420px; right: -110px; bottom: -150px; opacity: .55; }
+  .mcp-caja .sol-mcp img { width: 100%; animation: girar 90s linear infinite; }
+  .mcp-caja h2 { font-size: clamp(34px, 5vw, 64px); font-weight: 800; max-width: 14ch; position: relative; }
+  .mcp-caja p { max-width: 48ch; font-size: 18px; position: relative; margin: 16px 0 0; }
+  .mcp-caja .codigo { max-width: 640px; position: relative; }
 
-  footer { border-top: 1px solid var(--linea); margin-top: 72px; padding: 28px 20px 40px; text-align: center; color: var(--suave); font-size: 14px; }
-  footer p { margin: 4px 0; }
+  /* Privacidad */
+  .privacidad { padding: clamp(90px, 12vw, 150px) 0 clamp(90px, 12vw, 140px); }
+  .garantias { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0; margin-top: 44px; border-top: 2px solid var(--noche); }
+  .garantias div { padding: 22px 22px 22px 0; border-bottom: 1px solid var(--linea); }
+  .garantias b { display: block; font: 700 21px var(--display); color: var(--noche); margin-bottom: 6px; letter-spacing: -.01em; }
+  .garantias span { color: var(--suave); font-size: 16px; }
+
+  footer { background: var(--noche); color: #B9CBE2; padding: 0 0 40px; overflow: hidden; }
+  footer .bandera { margin-bottom: 48px; }
+  footer .grande { font: 800 clamp(56px, 13vw, 190px)/.9 var(--display); letter-spacing: -.045em; color: #fff; }
+  footer .grande span { color: var(--celeste); }
+  footer .pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 28px; font-size: 15px; }
+  footer a { color: #fff; }
+
+  /* Estados iniciales para animar (sólo con JS y sin reducir movimiento) */
+  .anima .aparece { opacity: 0; transform: translateY(40px); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
 
-<header class="barra">
-  <div class="barra-in">
-    <a class="marca" href="#">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="3" fill="var(--acento)"/><rect x="6" y="18" width="20" height="2" rx="1" fill="var(--hoja)"/><rect x="6" y="12" width="8" height="2" rx="1" fill="var(--hoja)"/></svg>
-      lector-dni
-    </a>
-    <nav aria-label="Secciones">
-      <a href="#empezar">Empezar</a>
-      <a href="#respuesta">Respuesta</a>
-      <a href="#api">API</a>
-      <a href="#clientes">Clientes</a>
-      <a href="#otras">CLI y MCP</a>
-      <a href="#privacidad">Privacidad</a>
-      <a href="https://github.com/nawesan12/lector-dni">GitHub</a>
-    </nav>
-  </div>
+<header class="barra" id="barra">
+  <a class="marca" href="#"><img src="img/sol.svg" alt="">lector-dni</a>
+  <nav aria-label="Secciones">
+    <a href="#fuentes">Cómo lee</a>
+    <a href="#empezar">Empezar</a>
+    <a href="#referencia">API</a>
+    <a href="#clientes">Clientes</a>
+    <a class="gh" href="https://github.com/nawesan12/lector-dni">GitHub</a>
+  </nav>
 </header>
 
 <main>
-  <div class="portada">
-    <div>
-      <h1>Leé el DNI argentino desde dos fotos</h1>
-      <p class="lema">Código PDF417, MRZ y texto impreso, cruzados entre sí. Libre y en tu servidor, sin servicios externos.</p>
-      <div class="botones">
-        <a class="boton lleno" href="#empezar">Empezar</a>
-        <a class="boton borde" href="https://github.com/nawesan12/lector-dni">Ver en GitHub</a>
+  <!-- ======================= Portada ======================= -->
+  <section class="escena" id="escena" aria-label="Portada">
+    <div class="foto" id="foto">
+      <picture>
+        <source srcset="img/dni-ejemplo.webp" type="image/webp">
+        <img src="img/dni-ejemplo.jpg" width="1086" height="1448" alt="Una mano sostiene una tarjeta de ejemplo con datos inventados (Ríos, Tomás, 14 de marzo de 2005) de noche, en una cancha de fútbol iluminada.">
+      </picture>
+    </div>
+    <div class="luz" id="luz"></div>
+
+    <div class="t3d" id="t3d" aria-hidden="true">
+      <div class="t3d-incl" id="t3d-incl">
+      <div class="t3d-giro" id="t3d-giro">
+        <div class="canto" id="canto"></div>
+        <div class="sombra"></div>
+        <div class="cara frente">
+          <img src="img/tarjeta-frente.webp" width="1400" height="843" alt="">
+          <div class="resalte" id="m1" style="left:43.4%;top:30.6%;width:13%;height:9.6%"></div>
+          <div class="resalte" id="m2" style="left:43.4%;top:43.6%;width:18%;height:9.6%"></div>
+          <div class="resalte" id="m3" style="left:43.4%;top:57.6%;width:23.4%;height:8%"></div>
+          <div class="haz" id="haz"></div>
+          <div class="brillo" id="brillo"></div>
+          <div class="holo"></div>
+        </div>
+        <div class="cara dorso">
+          <img src="img/tarjeta-dorso.webp" width="1400" height="841" alt="">
+          <div class="resalte ctl" style="left:47.5%;top:64.8%;width:3.3%;height:7.4%"></div>
+          <div class="resalte ctl" style="left:24.5%;top:72.6%;width:3.3%;height:7.4%"></div>
+          <div class="resalte ctl" style="left:47.5%;top:72.6%;width:3.3%;height:7.4%"></div>
+          <div class="resalte ctl" style="left:90.7%;top:72.6%;width:3.3%;height:7.4%"></div>
+          <div class="haz" id="haz-dorso"></div>
+          <div class="holo"></div>
+        </div>
+      </div>
+      </div>
+      <div class="etiqueta" id="et-frente" style="left:44%;top:-11%">Frente · texto impreso</div>
+      <div class="etiqueta sol" id="et-mrz" style="right:2%;top:-11%">MRZ · 4 controles cierran</div>
+    </div>
+
+    <div class="texto" id="texto">
+      <div class="rotulo-h"><span class="cinta-ar" aria-hidden="true"></span>Lector de DNI argentino</div>
+      <h1>El DNI,<br><em>leído.</em></h1>
+      <p>Sacale una foto y obtené los datos en JSON. Código PDF417, MRZ y texto impreso, cruzados entre sí, en tu servidor.</p>
+      <div class="acciones">
+        <div class="comando"><code><b>docker run</b> -p 8080:8080 ghcr.io/nawesan12/lector-dni</code><button type="button" id="copiar-cmd">Copiar</button></div>
+        <a class="boton-gh" href="https://github.com/nawesan12/lector-dni">GitHub</a>
       </div>
     </div>
-    <figure style="margin:0">
-      <div class="tarjeta" role="img" aria-label="Dorso de un DNI de ejemplo con la zona MRZ; los dígitos de control están resaltados">
-        <div class="rotulo"><span>Dorso · MRZ</span><span>Datos inventados</span></div>
-<pre class="mrz">IDARG30123456<b>2</b>&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;
-850512<b>1</b>F310820<b>6</b>ARG&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<b>6</b>
-GOMEZ&lt;&lt;MARIA&lt;LAURA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</pre>
-      </div>
-      <figcaption class="pie-tarjeta">Cada campo de la MRZ trae su dígito de control (resaltado). Si uno no cierra, el lector no adivina: sólo acepta una corrección que confirme otra fuente.</figcaption>
-    </figure>
-  </div>
 
-  <section aria-labelledby="t-fuentes" style="padding-top:40px">
-    <h2 id="t-fuentes" class="visualmente-oculto" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Tres fuentes</h2>
-    <div class="tres">
-      <div class="caja"><span class="donde">Frente</span><h3>Código PDF417</h3><p>Trae casi todos los datos y tiene corrección de errores propia. Lo lee zxing-cpp.</p></div>
-      <div class="caja"><span class="donde">Dorso</span><h3>MRZ</h3><p>Las tres líneas con <code>&lt;&lt;&lt;</code>. Tesseract con un modelo OCR-B; cada campo se verifica.</p></div>
-      <div class="caja"><span class="donde">Frente</span><h3>Texto impreso</h3><p>Respaldo cuando falta el código. Sirve para precargar datos, no para confiar en ellos.</p></div>
-    </div>
-  </section>
-
-  <section id="empezar" class="angosto" aria-labelledby="t-empezar">
-    <h2 id="t-empezar">Empezar en un minuto</h2>
-    <p class="bajada">La imagen de Docker trae todo: el lector, Tesseract, la API y una mini web para probarlo desde el navegador o el celular.</p>
-    <div class="bloque"><pre><code>docker run --rm -p 8080:8080 ghcr.io/nawesan12/lector-dni</code></pre></div>
-    <p>Abrí <a href="http://localhost:8080">localhost:8080</a> para la mini web, o mandá las fotos:</p>
-    <div class="bloque"><pre><code>curl -F frente=@frente.jpg -F dorso=@dorso.jpg http://localhost:8080/v1/leer</code></pre></div>
-    <p>Las fotos pueden llegar en cualquier orden, torcidas, con fondo, en JPG, PNG, WebP o HEIC. También sirven las dos caras en una misma foto y los PDF escaneados. Alcanza con una sola cara, con menos confianza.</p>
-    <p>Sin Docker: <a href="https://github.com/nawesan12/lector-dni/releases/latest">ejecutables</a> para Linux, macOS y Windows, o <a href="#otras">la librería de Python</a>.</p>
-  </section>
-
-  <section id="respuesta" class="angosto" aria-labelledby="t-respuesta">
-    <h2 id="t-respuesta">Qué devuelve</h2>
-    <p class="bajada">Siempre el mismo JSON, desde la API, la CLI o cualquier cliente. Lo que no se pudo leer va como cadena vacía.</p>
-    <div class="bloque"><pre><code>{
-  "ok": true,
-  "confianza": "alta",
-  "datos": {
-    "numero": "30123456", "apellido": "GOMEZ", "nombres": "MARIA LAURA", "sexo": "F",
-    "nacimiento": "1985-05-12", "emision": "2016-08-20", "vencimiento": "2031-08-20",
-    "tramite": "00412345678", "ejemplar": "A", "nacionalidad": "ARG", "cuil": "27301234568"
+    <div class="salida-caja"><div class="salida" id="salida" aria-hidden="true">
+      <div class="titulo-s"><span>Salida real del lector</span><span>frente + dorso</span></div>
+<pre>{
+  <span class="k">"ok"</span>: <span class="n">true</span>,
+  <span class="k">"confianza"</span>: <span class="media">"media"</span>,
+  <span class="k">"datos"</span>: {
+    <span class="k">"numero"</span>: <span class="s">"46123987"</span>,
+    <span class="k">"apellido"</span>: <span class="s">"RIOS"</span>,
+    <span class="k">"nombres"</span>: <span class="s">"TOMAS"</span>,
+    <span class="k">"sexo"</span>: <span class="s">"M"</span>,
+    <span class="k">"nacimiento"</span>: <span class="s">"2005-03-14"</span>,
+    <span class="k">"vencimiento"</span>: <span class="s">"2034-03-14"</span>
   },
-  "fuentes": { "numero": "pdf417", "vencimiento": "mrz", "cuil": "ocr" },
-  "edad": 41,
-  "vencido": false,
-  "verificaciones": { "pdf417": true, "mrz": true, "cuil": true, "coinciden": { "numero": true } },
-  "avisos": [],
-  "ms": 2400
-}</code></pre></div>
-    <h3>Cuánto confiar</h3>
-    <div class="tabla"><table>
-      <thead><tr><th>Confianza</th><th>Qué significa</th><th><code>ok</code></th></tr></thead>
-      <tbody>
-        <tr><td><span class="sello s-alta">alta</span></td><td>Dos fuentes independientes dicen lo mismo (el código del frente y la MRZ del dorso).</td><td>sí</td></tr>
-        <tr><td><span class="sello s-media">media</span></td><td>Una fuente con verificación propia. Sumá la otra cara para confirmarla.</td><td>sí</td></tr>
-        <tr><td><span class="sello s-baja">baja</span></td><td>Sólo texto impreso, o las fuentes se contradicen (aviso <code>fuentes_no_coinciden</code>).</td><td>no</td></tr>
-        <tr><td><span class="sello s-nula">nula</span></td><td>No se encontró un DNI en las fotos.</td><td>no</td></tr>
-      </tbody>
-    </table></div>
-    <h3>Avisos</h3>
-    <p>Cada aviso trae un <code>codigo</code> estable y un <code>mensaje</code> en castellano para mostrar: <code>sin_pdf417</code>, <code>sin_mrz</code>, <code>fuentes_no_coinciden</code>, <code>nombres_sin_verificar</code>, <code>dni_vencido</code>, <code>foto_movida</code>, <code>reflejo</code>, <code>tiempo_agotado</code>, <code>imagen_invalida</code> y <code>sin_tesseract</code>.</p>
-    <p>El esquema completo está en <a href="https://github.com/nawesan12/lector-dni/blob/main/esquema/lectura.schema.json"><code>lectura.schema.json</code></a>.</p>
+  <span class="k">"verificaciones"</span>: {
+    <span class="k">"mrz"</span>: <span class="n">true</span>,
+    <span class="k">"mrz_controles"</span>: {
+      <span class="k">"numero"</span>: <span class="n">true</span>, <span class="k">"nacimiento"</span>: <span class="n">true</span>,
+      <span class="k">"vencimiento"</span>: <span class="n">true</span>, <span class="k">"compuesto"</span>: <span class="n">true</span>
+    }
+  }
+}</pre>
+      <p class="nota-s">Media porque esta tarjeta de ejemplo no tiene código PDF417. Con un DNI real, frente y dorso dan confianza alta.</p>
+    </div></div>
+    <div class="bajar" id="bajar">Bajá: la vamos a leer ↓</div>
   </section>
 
-  <section id="api" class="angosto" aria-labelledby="t-api">
-    <h2 id="t-api">API</h2>
-    <p class="bajada"><code>POST /v1/leer</code> con las fotos en multipart (campos <code>frente</code>, <code>dorso</code> o <code>fotos</code>) o en JSON con base64. Hasta 4 archivos.</p>
-    <div class="bloque"><pre><code>curl -H 'Content-Type: application/json' \
-  -d "{\"frente\": \"$(base64 &lt; frente.jpg)\", \"dorso\": \"$(base64 &lt; dorso.jpg)\"}" \
-  http://localhost:8080/v1/leer</code></pre></div>
+  <div class="bandera"><img src="img/sol.svg" alt=""></div>
 
-    <h3>Opciones</h3>
-    <div class="tabla"><table>
-      <thead><tr><th>Opción</th><th>Qué hace</th></tr></thead>
-      <tbody>
-        <tr><td><code>?exhaustivo=1</code></td><td>Lee también el texto impreso del frente para cruzarlo con el código. Más lento.</td></tr>
-        <tr><td><code>?recortes=1</code></td><td>Devuelve la tarjeta enderezada de cada lado y la cara de la persona (JPEG en data URL), para guardar una imagen limpia o compararla con una selfie.</td></tr>
-      </tbody>
-    </table></div>
-    <p>En el JSON van como campos: <code>"exhaustivo": true</code>, <code>"recortes": true</code>.</p>
-
-    <h3>Errores</h3>
-    <p>Siempre <code>{"codigo", "mensaje", "detail"}</code>. El código no cambia entre versiones; el mensaje es para mostrar.</p>
-    <div class="tabla"><table>
-      <thead><tr><th>HTTP</th><th><code>codigo</code></th></tr></thead>
-      <tbody>
-        <tr><td>400</td><td><code>sin_fotos</code>, <code>demasiadas_fotos</code>, <code>base64_invalido</code>, <code>pedido_invalido</code></td></tr>
-        <tr><td>401</td><td><code>token_invalido</code></td></tr>
-        <tr><td>413</td><td><code>foto_muy_pesada</code></td></tr>
-        <tr><td>415</td><td><code>formato_no_soportado</code></td></tr>
-        <tr><td>503</td><td><code>ocupado</code>: todas las lecturas en curso; reintentá</td></tr>
-      </tbody>
-    </table></div>
-
-    <h3>Configuración</h3>
-    <div class="tabla"><table>
-      <thead><tr><th>Variable</th><th>Para qué</th><th>Por defecto</th></tr></thead>
-      <tbody>
-        <tr><td><code>LECTOR_DNI_TOKEN</code></td><td>Exige <code>Authorization: Bearer …</code></td><td>sin token</td></tr>
-        <tr><td><code>LECTOR_DNI_CORS</code></td><td>Orígenes que pueden llamarla desde el navegador</td><td>ninguno</td></tr>
-        <tr><td><code>LECTOR_DNI_CONCURRENCIA</code></td><td>Lecturas a la vez</td><td>2</td></tr>
-        <tr><td><code>LECTOR_DNI_MAX_MB</code></td><td>Tamaño máximo por archivo</td><td>10</td></tr>
-        <tr><td><code>LECTOR_DNI_PRESUPUESTO</code></td><td>Segundos máximos de OCR por lectura</td><td>12</td></tr>
-        <tr><td><code>LECTOR_DNI_SIN_WEB</code></td><td><code>1</code> apaga la mini web</td><td>prendida</td></tr>
-      </tbody>
-    </table></div>
-    <p>La referencia interactiva está en <code>/docs</code> del propio servidor, y el OpenAPI en <a href="https://github.com/nawesan12/lector-dni/blob/main/esquema/openapi.json"><code>openapi.json</code></a>: con él se genera un cliente para cualquier otro lenguaje.</p>
+  <!-- ======================= Tres fuentes ======================= -->
+  <section class="fuentes ancho" id="fuentes">
+    <div class="rotulo aparece">Cómo lee</div>
+    <h2 class="titulo aparece">Tres fuentes.<br>Una sola respuesta.</h2>
+    <p class="bajada aparece">Cada foto se busca, se endereza y se prueba en las cuatro orientaciones. El lector detecta solo qué es frente y qué es dorso, y cruza lo que leyó en cada lado.</p>
+    <div class="tres">
+      <article class="fuente aparece">
+        <div class="zoom"><img src="img/pdf417.svg" alt="Código PDF417 de ejemplo"></div>
+        <p class="donde">Frente</p>
+        <h3>Código PDF417</h3>
+        <p>Trae casi todos los datos y tiene corrección de errores propia. Lo lee zxing-cpp, aunque la foto esté torcida.</p>
+        <div class="nivel"><span data-nivel="1"></span></div>
+      </article>
+      <article class="fuente aparece">
+        <div class="zoom"><div class="mrzz">IDARG30123456<i>2</i>&lt;&lt;&lt;&lt;&lt;
+850512<i>1</i>F310820<i>6</i>ARG&lt;&lt;
+GOMEZ&lt;&lt;MARIA&lt;LAURA</div></div>
+        <p class="donde">Dorso</p>
+        <h3>MRZ</h3>
+        <p>Las tres líneas con <code>&lt;&lt;&lt;</code>. Tesseract con un modelo OCR-B, varias pasadas unidas campo por campo, y un dígito de control por campo.</p>
+        <div class="nivel"><span data-nivel=".92"></span></div>
+      </article>
+      <article class="fuente aparece">
+        <div class="zoom"><div class="txt"><small>Apellido / Surname</small>GOMEZ<small style="margin-top:8px">Documento</small>30.123.456</div></div>
+        <p class="donde">Frente</p>
+        <h3>Texto impreso</h3>
+        <p>Respaldo cuando el código está tapado o gastado. Sirve para precargar un formulario, no para confiar.</p>
+        <div class="nivel"><span data-nivel=".35"></span></div>
+      </article>
+    </div>
   </section>
 
-  <section id="clientes" class="angosto" aria-labelledby="t-clientes">
-    <h2 id="t-clientes">Clientes</h2>
-    <p class="bajada">Nueve lenguajes, con tipos, el código de los errores y pruebas en cada cambio. Todos hablan con la API.</p>
-
-    <div class="pestanas" role="tablist" aria-label="Lenguaje">
-      <button role="tab" id="p-js" aria-controls="l-js" aria-selected="true">JS / TS</button>
-      <button role="tab" id="p-py" aria-controls="l-py" aria-selected="false" tabindex="-1">Python</button>
-      <button role="tab" id="p-go" aria-controls="l-go" aria-selected="false" tabindex="-1">Go</button>
-      <button role="tab" id="p-php" aria-controls="l-php" aria-selected="false" tabindex="-1">PHP</button>
-      <button role="tab" id="p-cs" aria-controls="l-cs" aria-selected="false" tabindex="-1">C#</button>
-      <button role="tab" id="p-java" aria-controls="l-java" aria-selected="false" tabindex="-1">Java / Kotlin</button>
-      <button role="tab" id="p-swift" aria-controls="l-swift" aria-selected="false" tabindex="-1">Swift</button>
-      <button role="tab" id="p-rust" aria-controls="l-rust" aria-selected="false" tabindex="-1">Rust</button>
-      <button role="tab" id="p-rb" aria-controls="l-rb" aria-selected="false" tabindex="-1">Ruby</button>
+  <section class="regla" aria-label="Decisión de diseño">
+    <div class="sol-fondo" data-velocidad="0.35"><img src="img/sol-liso.svg" alt=""></div>
+    <div class="ancho">
+      <blockquote class="aparece">Si un dígito no cierra, <em>no adivina.</em></blockquote>
+      <p class="aparece">Cambiar un carácter de la MRZ puede dar un valor equivocado que igual cierra el control. Por eso una corrección sólo vale si la confirma otra fuente: el código del frente o el texto impreso. Hay una prueba que lo verifica con cada dígito posible.</p>
     </div>
+  </section>
 
-    <div class="panel" role="tabpanel" id="l-js" aria-labelledby="p-js">
-      <p>Navegador, Node 18+, Bun y Deno. Sin dependencias: copiá <code>clientes/js/src</code> a tu proyecto.</p>
-      <div class="bloque"><pre><code>import { crearLector } from './lector-dni/index.js';
-
-const lector = crearLector({ url: 'https://lector.tuapp.com', token });
-const l = await lector.leer({ frente: archivoFrente, dorso: archivoDorso }); <span class="c">// File, Blob, Buffer…</span>
-if (l.ok) console.log(l.datos.numero, l.datos.cuil);</code></pre></div>
+  <!-- ======================= Confianza ======================= -->
+  <section class="confianza ancho" id="confianza">
+    <div class="rotulo aparece">Respuesta</div>
+    <h2 class="titulo aparece">Te dice cuánto confiar.</h2>
+    <p class="bajada aparece">Cada lectura trae un nivel de confianza, de dónde salió cada dato y avisos con un código fijo para programar contra él.</p>
+    <div class="niveles">
+      <div class="nivel-c n-alta aparece"><h3>alta</h3><div class="barras"><i class="si"></i><i class="si"></i><i class="si"></i></div><span class="ok">ok: true</span><p>Dos fuentes independientes dicen lo mismo: el código del frente y la MRZ del dorso.</p></div>
+      <div class="nivel-c n-media aparece"><h3>media</h3><div class="barras"><i class="si"></i><i class="si"></i><i></i></div><span class="ok">ok: true</span><p>Una fuente con verificación propia. Sumá la otra cara para confirmarla.</p></div>
+      <div class="nivel-c n-baja aparece"><h3>baja</h3><div class="barras"><i class="si"></i><i></i><i></i></div><span class="ok">ok: false</span><p>Sólo texto impreso, o fuentes que se contradicen.</p></div>
+      <div class="nivel-c n-nula aparece"><h3>nula</h3><div class="barras"><i></i><i></i><i></i></div><span class="ok">ok: false</span><p>No se encontró un DNI en las fotos.</p></div>
     </div>
+  </section>
 
-    <div class="panel" role="tabpanel" id="l-py" aria-labelledby="p-py" hidden>
-      <p>Cliente liviano, sólo con la biblioteca estándar (Python 3.9+).</p>
-      <div class="bloque"><pre><code>pip install "git+https://github.com/nawesan12/lector-dni#subdirectory=clientes/python"</code></pre></div>
-      <div class="bloque"><pre><code>from lector_dni_cliente import Lector
+  <!-- ======================= Empezar ======================= -->
+  <section class="empezar ancho" id="empezar">
+    <div class="dos">
+      <div>
+        <div class="rotulo aparece">Empezar</div>
+        <h2 class="titulo aparece">Un comando.</h2>
+        <p class="bajada aparece">La imagen de Docker trae el lector, Tesseract, la API y una página para probarlo desde el celular.</p>
+        <ul class="puntos aparece">
+          <li><span><b>Cualquier foto.</b> JPG, PNG, WebP, HEIC o PDF, torcida, con fondo, en cualquier orden.</span></li>
+          <li><span><b>Las dos caras juntas.</b> En una misma foto o en una página escaneada.</span></li>
+          <li><span><b>Sin Docker.</b> <a href="https://github.com/nawesan12/lector-dni/releases/latest">Ejecutables</a> para Linux, macOS y Windows.</span></li>
+        </ul>
+      </div>
+      <div class="terminal aparece" id="terminal">
+        <div class="cab"><i></i><i></i><i></i></div>
+<pre id="term"><span class="p">$</span> docker run --rm -p 8080:8080 ghcr.io/nawesan12/lector-dni
+<span class="c">Lector de DNI en http://localhost:8080</span>
 
-l = Lector("https://lector.tuapp.com", token=token).leer(frente="frente.jpg", dorso="dorso.jpg")
-if l.ok:
-    print(l.datos.numero, l.datos.nacimiento)</code></pre></div>
+<span class="p">$</span> curl -F frente=@frente.jpg -F dorso=@dorso.jpg localhost:8080/v1/leer
+{ <span class="k">"ok"</span>: true, <span class="k">"confianza"</span>: <span class="s">"alta"</span>, <span class="k">"datos"</span>: { <span class="k">"numero"</span>: <span class="s">"30123456"</span>, … } }</pre>
+      </div>
     </div>
+  </section>
 
-    <div class="panel" role="tabpanel" id="l-go" aria-labelledby="p-go" hidden>
-      <div class="bloque"><pre><code>go get github.com/nawesan12/lector-dni/clientes/go</code></pre></div>
-      <div class="bloque"><pre><code>import lectordni "github.com/nawesan12/lector-dni/clientes/go"
-
-c := lectordni.Nuevo("https://lector.tuapp.com", token)
-l, err := c.Leer(ctx, lectordni.Foto{Campo: "frente", Datos: frente}, lectordni.Foto{Campo: "dorso", Datos: dorso})
-if err == nil &amp;&amp; l.OK { fmt.Println(l.Datos.Numero) }</code></pre></div>
+  <!-- ======================= Referencia ======================= -->
+  <section class="referencia ancho" id="referencia">
+    <div class="rotulo aparece">Referencia</div>
+    <h2 class="titulo aparece">La API, completa.</h2>
+    <div class="ref">
+      <aside aria-label="Índice de la referencia">
+        <a href="#r-pedido">Pedido</a>
+        <a href="#r-respuesta">Respuesta</a>
+        <a href="#r-opciones">Opciones</a>
+        <a href="#r-errores">Errores</a>
+        <a href="#r-config">Configuración</a>
+      </aside>
+      <div>
+        <div class="bloque-ref" id="r-pedido">
+          <h3>Pedido</h3>
+          <p><code>POST /v1/leer</code> con hasta 4 archivos, en multipart (campos <code>frente</code>, <code>dorso</code> o <code>fotos</code>) o en JSON con base64 o data URL:</p>
+          <div class="codigo"><pre>curl -H <span class="s">'Content-Type: application/json'</span> \
+  -d <span class="s">"{\"frente\": \"$(base64 &lt; frente.jpg)\", \"dorso\": \"$(base64 &lt; dorso.jpg)\"}"</span> \
+  http://localhost:8080/v1/leer</pre></div>
+        </div>
+        <div class="bloque-ref" id="r-respuesta">
+          <h3>Respuesta</h3>
+          <p>El mismo JSON desde la API, la CLI y cualquier cliente. Lo que no se leyó va como cadena vacía. Esquema: <a href="https://github.com/nawesan12/lector-dni/blob/main/esquema/lectura.schema.json"><code>lectura.schema.json</code></a>.</p>
+          <div class="codigo"><pre>{
+  <span class="k">"ok"</span>: <span class="n">true</span>,
+  <span class="k">"confianza"</span>: <span class="s">"alta"</span>,
+  <span class="k">"datos"</span>: {
+    <span class="k">"numero"</span>: <span class="s">"30123456"</span>, <span class="k">"apellido"</span>: <span class="s">"GOMEZ"</span>, <span class="k">"nombres"</span>: <span class="s">"MARIA LAURA"</span>, <span class="k">"sexo"</span>: <span class="s">"F"</span>,
+    <span class="k">"nacimiento"</span>: <span class="s">"1985-05-12"</span>, <span class="k">"emision"</span>: <span class="s">"2016-08-20"</span>, <span class="k">"vencimiento"</span>: <span class="s">"2031-08-20"</span>,
+    <span class="k">"tramite"</span>: <span class="s">"00412345678"</span>, <span class="k">"ejemplar"</span>: <span class="s">"A"</span>, <span class="k">"nacionalidad"</span>: <span class="s">"ARG"</span>, <span class="k">"cuil"</span>: <span class="s">"27301234568"</span>
+  },
+  <span class="k">"fuentes"</span>: { <span class="k">"numero"</span>: <span class="s">"pdf417"</span>, <span class="k">"vencimiento"</span>: <span class="s">"mrz"</span>, <span class="k">"cuil"</span>: <span class="s">"ocr"</span> },
+  <span class="k">"edad"</span>: <span class="n">41</span>, <span class="k">"vencido"</span>: <span class="n">false</span>,
+  <span class="k">"verificaciones"</span>: { <span class="k">"pdf417"</span>: <span class="n">true</span>, <span class="k">"mrz"</span>: <span class="n">true</span>, <span class="k">"cuil"</span>: <span class="n">true</span>, <span class="k">"coinciden"</span>: { <span class="k">"numero"</span>: <span class="n">true</span> } },
+  <span class="k">"avisos"</span>: [],
+  <span class="k">"ms"</span>: <span class="n">2400</span>
+}</pre></div>
+          <p>Avisos, cada uno con <code>codigo</code> fijo y <code>mensaje</code> en castellano: <code>sin_pdf417</code>, <code>sin_mrz</code>, <code>fuentes_no_coinciden</code>, <code>nombres_sin_verificar</code>, <code>dni_vencido</code>, <code>foto_movida</code>, <code>reflejo</code>, <code>tiempo_agotado</code>, <code>imagen_invalida</code>, <code>sin_tesseract</code>.</p>
+        </div>
+        <div class="bloque-ref" id="r-opciones">
+          <h3>Opciones</h3>
+          <div class="tabla"><table>
+            <thead><tr><th>Opción</th><th>Qué hace</th></tr></thead>
+            <tbody>
+              <tr><td><code>?exhaustivo=1</code></td><td>Lee también el texto impreso del frente para cruzarlo. Más lento.</td></tr>
+              <tr><td><code>?recortes=1</code></td><td>Agrega <code>recortes.frente</code> y <code>recortes.dorso</code> (la tarjeta enderezada) y <code>recortes.cara</code> (la foto de la persona), en JPEG como data URL.</td></tr>
+            </tbody>
+          </table></div>
+          <p>En JSON van como campos: <code>"exhaustivo": true</code>, <code>"recortes": true</code>.</p>
+        </div>
+        <div class="bloque-ref" id="r-errores">
+          <h3>Errores</h3>
+          <p>Siempre <code>{"codigo", "mensaje", "detail"}</code>. El código no cambia entre versiones.</p>
+          <div class="tabla"><table>
+            <thead><tr><th>HTTP</th><th>codigo</th></tr></thead>
+            <tbody>
+              <tr><td>400</td><td><code>sin_fotos</code> <code>demasiadas_fotos</code> <code>base64_invalido</code> <code>pedido_invalido</code></td></tr>
+              <tr><td>401</td><td><code>token_invalido</code></td></tr>
+              <tr><td>413</td><td><code>foto_muy_pesada</code></td></tr>
+              <tr><td>415</td><td><code>formato_no_soportado</code></td></tr>
+              <tr><td>503</td><td><code>ocupado</code>: todas las lecturas en curso, reintentá</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="bloque-ref" id="r-config">
+          <h3>Configuración</h3>
+          <div class="tabla"><table>
+            <thead><tr><th>Variable</th><th>Para qué</th></tr></thead>
+            <tbody>
+              <tr><td><code>LECTOR_DNI_TOKEN</code></td><td>Exige <code>Authorization: Bearer …</code>. Sin definir, no pide token.</td></tr>
+              <tr><td><code>LECTOR_DNI_CORS</code></td><td>Orígenes permitidos desde el navegador, separados por coma, o <code>*</code>.</td></tr>
+              <tr><td><code>LECTOR_DNI_CONCURRENCIA</code></td><td>Lecturas a la vez. Por defecto 2.</td></tr>
+              <tr><td><code>LECTOR_DNI_MAX_MB</code></td><td>Tamaño máximo por archivo. Por defecto 10.</td></tr>
+              <tr><td><code>LECTOR_DNI_PRESUPUESTO</code></td><td>Segundos máximos de OCR por lectura. Por defecto 12.</td></tr>
+              <tr><td><code>LECTOR_DNI_SIN_WEB</code></td><td><code>1</code> apaga la página de prueba.</td></tr>
+            </tbody>
+          </table></div>
+          <p>OpenAPI en <a href="https://github.com/nawesan12/lector-dni/blob/main/esquema/openapi.json"><code>openapi.json</code></a> y en <code>/docs</code> del servidor, para generar un cliente en cualquier otro lenguaje.</p>
+        </div>
+      </div>
     </div>
+  </section>
 
-    <div class="panel" role="tabpanel" id="l-php" aria-labelledby="p-php" hidden>
-      <p>PHP 8.1+. En <code>composer.json</code>, el repo como fuente:</p>
-      <div class="bloque"><pre><code>{
-  "repositories": [{ "type": "vcs", "url": "https://github.com/nawesan12/lector-dni" }],
-  "require": { "nawesan12/lector-dni": "^0.3" }
-}</code></pre></div>
-      <div class="bloque"><pre><code>$lector = new LectorDni\Cliente('https://lector.tuapp.com', $token);
-$l = $lector-&gt;leer(['frente' =&gt; 'frente.jpg', 'dorso' =&gt; 'dorso.jpg']);
-if ($l['ok']) echo $l['datos']['numero'];</code></pre></div>
+  <!-- ======================= Clientes ======================= -->
+  <section class="clientes" id="clientes">
+    <div class="ancho">
+      <div class="rotulo aparece">Clientes</div>
+      <h2 class="titulo aparece">En tu lenguaje.</h2>
+      <p class="bajada aparece">Nueve clientes oficiales, con tipos, el código de los errores y pruebas en cada cambio.</p>
     </div>
-
-    <div class="panel" role="tabpanel" id="l-cs" aria-labelledby="p-cs" hidden>
-      <p>.NET 8 y .NET Standard 2.0 (también .NET Framework). Sumá el proyecto <code>clientes/dotnet/LectorDni</code>.</p>
-      <div class="bloque"><pre><code>using LectorDni;
-
-using var lector = new LectorDniCliente("https://lector.tuapp.com", token);
-var l = await lector.LeerAsync(Foto.Frente(File.ReadAllBytes("frente.jpg")), Foto.Dorso(File.ReadAllBytes("dorso.jpg")));
-if (l.Ok) Console.WriteLine(l.Datos.Numero);</code></pre></div>
+    <div class="cinta" aria-hidden="true">
+      <span>JavaScript</span><span>Python</span><span>Go</span><span>PHP</span><span>C#</span><span>Java</span><span>Kotlin</span><span>Swift</span><span>Rust</span><span>Ruby</span>
+      <span>JavaScript</span><span>Python</span><span>Go</span><span>PHP</span><span>C#</span><span>Java</span><span>Kotlin</span><span>Swift</span><span>Rust</span><span>Ruby</span>
     </div>
+    <div class="ancho">
+      <div class="pestanas" role="tablist" aria-label="Lenguaje">
+        <button role="tab" id="p-js" aria-controls="l-js" aria-selected="true">JS / TS</button>
+        <button role="tab" id="p-py" aria-controls="l-py" aria-selected="false" tabindex="-1">Python</button>
+        <button role="tab" id="p-go" aria-controls="l-go" aria-selected="false" tabindex="-1">Go</button>
+        <button role="tab" id="p-php" aria-controls="l-php" aria-selected="false" tabindex="-1">PHP</button>
+        <button role="tab" id="p-cs" aria-controls="l-cs" aria-selected="false" tabindex="-1">C#</button>
+        <button role="tab" id="p-java" aria-controls="l-java" aria-selected="false" tabindex="-1">Java / Kotlin</button>
+        <button role="tab" id="p-swift" aria-controls="l-swift" aria-selected="false" tabindex="-1">Swift</button>
+        <button role="tab" id="p-rust" aria-controls="l-rust" aria-selected="false" tabindex="-1">Rust</button>
+        <button role="tab" id="p-rb" aria-controls="l-rb" aria-selected="false" tabindex="-1">Ruby</button>
+      </div>
 
-    <div class="panel" role="tabpanel" id="l-java" aria-labelledby="p-java" hidden>
-      <p>Java 11+, Kotlin y Android, desde JitPack.</p>
-      <div class="bloque"><pre><code>repositories { maven("https://jitpack.io") }
-dependencies { implementation("com.github.nawesan12:lector-dni:v0.3.1") }</code></pre></div>
-      <div class="bloque"><pre><code>LectorDni lector = new LectorDni("https://lector.tuapp.com", token);
+      <div class="panel" role="tabpanel" id="l-js" aria-labelledby="p-js">
+        <p>Navegador, Node 18+, Bun y Deno, sin dependencias. Copiá <code>clientes/js/src</code> a tu proyecto.</p>
+        <div class="codigo"><pre><span class="k">import</span> { crearLector } <span class="k">from</span> <span class="s">'./lector-dni/index.js'</span>;
+
+<span class="k">const</span> lector = crearLector({ url: <span class="s">'https://lector.tuapp.com'</span>, token });
+<span class="k">const</span> l = <span class="k">await</span> lector.leer({ frente: archivoFrente, dorso: archivoDorso }); <span class="c">// File, Blob, Buffer…</span>
+<span class="k">if</span> (l.ok) console.log(l.datos.numero, l.datos.cuil);</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-py" aria-labelledby="p-py" hidden>
+        <p>Cliente liviano, sólo biblioteca estándar (Python 3.9+).</p>
+        <div class="codigo"><pre>pip install <span class="s">"git+https://github.com/nawesan12/lector-dni#subdirectory=clientes/python"</span></pre></div>
+        <div class="codigo"><pre><span class="k">from</span> lector_dni_cliente <span class="k">import</span> Lector
+
+l = Lector(<span class="s">"https://lector.tuapp.com"</span>, token=token).leer(frente=<span class="s">"frente.jpg"</span>, dorso=<span class="s">"dorso.jpg"</span>)
+<span class="k">if</span> l.ok:
+    print(l.datos.numero, l.datos.nacimiento)</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-go" aria-labelledby="p-go" hidden>
+        <div class="codigo"><pre>go get github.com/nawesan12/lector-dni/clientes/go</pre></div>
+        <div class="codigo"><pre>c := lectordni.Nuevo(<span class="s">"https://lector.tuapp.com"</span>, token)
+l, err := c.Leer(ctx, lectordni.Foto{Campo: <span class="s">"frente"</span>, Datos: frente}, lectordni.Foto{Campo: <span class="s">"dorso"</span>, Datos: dorso})
+<span class="k">if</span> err == <span class="k">nil</span> &amp;&amp; l.OK {
+	fmt.Println(l.Datos.Numero)
+}</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-php" aria-labelledby="p-php" hidden>
+        <p>PHP 8.1+. En <code>composer.json</code>, el repo como fuente:</p>
+        <div class="codigo"><pre>{
+  <span class="k">"repositories"</span>: [{ <span class="k">"type"</span>: <span class="s">"vcs"</span>, <span class="k">"url"</span>: <span class="s">"https://github.com/nawesan12/lector-dni"</span> }],
+  <span class="k">"require"</span>: { <span class="k">"nawesan12/lector-dni"</span>: <span class="s">"^0.3"</span> }
+}</pre></div>
+        <div class="codigo"><pre>$lector = <span class="k">new</span> LectorDni\Cliente(<span class="s">'https://lector.tuapp.com'</span>, $token);
+$l = $lector-&gt;leer([<span class="s">'frente'</span> =&gt; <span class="s">'frente.jpg'</span>, <span class="s">'dorso'</span> =&gt; <span class="s">'dorso.jpg'</span>]);
+<span class="k">if</span> ($l[<span class="s">'ok'</span>]) <span class="k">echo</span> $l[<span class="s">'datos'</span>][<span class="s">'numero'</span>];</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-cs" aria-labelledby="p-cs" hidden>
+        <p>.NET 8 y .NET Standard 2.0, también .NET Framework. Sumá el proyecto <code>clientes/dotnet/LectorDni</code>.</p>
+        <div class="codigo"><pre><span class="k">using</span> LectorDni;
+
+<span class="k">using var</span> lector = <span class="k">new</span> LectorDniCliente(<span class="s">"https://lector.tuapp.com"</span>, token);
+<span class="k">var</span> l = <span class="k">await</span> lector.LeerAsync(Foto.Frente(File.ReadAllBytes(<span class="s">"frente.jpg"</span>)), Foto.Dorso(File.ReadAllBytes(<span class="s">"dorso.jpg"</span>)));
+<span class="k">if</span> (l.Ok) Console.WriteLine(l.Datos.Numero);</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-java" aria-labelledby="p-java" hidden>
+        <p>Java 11+, Kotlin y Android, desde JitPack.</p>
+        <div class="codigo"><pre>repositories { maven(<span class="s">"https://jitpack.io"</span>) }
+dependencies { implementation(<span class="s">"com.github.nawesan12:lector-dni:v0.3.1"</span>) }</pre></div>
+        <div class="codigo"><pre>LectorDni lector = <span class="k">new</span> LectorDni(<span class="s">"https://lector.tuapp.com"</span>, token);
 Lectura l = lector.leer(LectorDni.Foto.frente(frente), LectorDni.Foto.dorso(dorso));
-if (l.ok) System.out.println(l.datos.numero);</code></pre></div>
+<span class="k">if</span> (l.ok) System.out.println(l.datos.numero);</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-swift" aria-labelledby="p-swift" hidden>
+        <p>iOS 15+, macOS 12+ y Linux. En Xcode: File › Add Package Dependencies… con la URL del repo.</p>
+        <div class="codigo"><pre>.package(url: <span class="s">"https://github.com/nawesan12/lector-dni"</span>, from: <span class="s">"0.3.1"</span>)</pre></div>
+        <div class="codigo"><pre><span class="k">import</span> LectorDNI
+
+<span class="k">let</span> lector = LectorDNI(url: URL(string: <span class="s">"https://lector.tuapp.com"</span>)!, token: token)
+<span class="k">let</span> l = <span class="k">try await</span> lector.leer(.frente(frenteJPEG), .dorso(dorsoJPEG))
+<span class="k">if</span> l.ok &amp;&amp; l.confianza &gt;= .media { print(l.datos.numero) }</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-rust" aria-labelledby="p-rust" hidden>
+        <div class="codigo"><pre>[dependencies]
+lector-dni = { git = <span class="s">"https://github.com/nawesan12/lector-dni"</span>, tag = <span class="s">"v0.3.1"</span> }</pre></div>
+        <div class="codigo"><pre><span class="k">let</span> lector = Lector::new(<span class="s">"https://lector.tuapp.com"</span>, Some(&amp;token));
+<span class="k">let</span> l = lector.leer(&amp;[Foto::frente(frente), Foto::dorso(dorso)]).<span class="k">await</span>?;
+<span class="k">if</span> l.ok { println!(<span class="s">"{}"</span>, l.datos.numero); }</pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="l-rb" aria-labelledby="p-rb" hidden>
+        <p>Ruby 2.6+, sin dependencias.</p>
+        <div class="codigo"><pre>gem <span class="s">"lector_dni"</span>, git: <span class="s">"https://github.com/nawesan12/lector-dni"</span>,
+                  glob: <span class="s">"clientes/ruby/*.gemspec"</span>, tag: <span class="s">"v0.3.1"</span></pre></div>
+        <div class="codigo"><pre>lector = LectorDni::Cliente.new(<span class="s">"https://lector.tuapp.com"</span>, token: token)
+l = lector.leer(frente: File.binread(<span class="s">"frente.jpg"</span>), dorso: File.binread(<span class="s">"dorso.jpg"</span>))
+puts l.datos.numero <span class="k">if</span> l.ok?</pre></div>
+      </div>
+      <p class="bajada" style="margin-top:22px;font-size:16px">En una app móvil, el token no va dentro de la app: la app le manda las fotos a tu backend y el backend llama al lector.</p>
     </div>
-
-    <div class="panel" role="tabpanel" id="l-swift" aria-labelledby="p-swift" hidden>
-      <p>iOS 15+, macOS 12+ y Linux. En Xcode: <b>File › Add Package Dependencies…</b> con la URL del repo.</p>
-      <div class="bloque"><pre><code>.package(url: "https://github.com/nawesan12/lector-dni", from: "0.3.1")</code></pre></div>
-      <div class="bloque"><pre><code>import LectorDNI
-
-let lector = LectorDNI(url: URL(string: "https://lector.tuapp.com")!, token: token)
-let l = try await lector.leer(.frente(frenteJPEG), .dorso(dorsoJPEG))
-if l.ok &amp;&amp; l.confianza &gt;= .media { print(l.datos.numero) }</code></pre></div>
-    </div>
-
-    <div class="panel" role="tabpanel" id="l-rust" aria-labelledby="p-rust" hidden>
-      <div class="bloque"><pre><code>[dependencies]
-lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.3.1" }</code></pre></div>
-      <div class="bloque"><pre><code>use lector_dni::{Foto, Lector};
-
-let lector = Lector::new("https://lector.tuapp.com", Some(&amp;token));
-let l = lector.leer(&amp;[Foto::frente(frente), Foto::dorso(dorso)]).await?;
-if l.ok { println!("{}", l.datos.numero); }</code></pre></div>
-    </div>
-
-    <div class="panel" role="tabpanel" id="l-rb" aria-labelledby="p-rb" hidden>
-      <p>Ruby 2.6+, sin dependencias.</p>
-      <div class="bloque"><pre><code>gem "lector_dni", git: "https://github.com/nawesan12/lector-dni",
-                  glob: "clientes/ruby/*.gemspec", tag: "v0.3.1"</code></pre></div>
-      <div class="bloque"><pre><code>lector = LectorDni::Cliente.new("https://lector.tuapp.com", token: token)
-l = lector.leer(frente: File.binread("frente.jpg"), dorso: File.binread("dorso.jpg"))
-puts l.datos.numero if l.ok?</code></pre></div>
-    </div>
-
-    <div class="nota">En una app móvil, no pongas el token dentro de la app: cualquiera lo saca del binario. Que la app le mande las fotos a tu backend y el backend llame al lector.</div>
   </section>
 
-  <section id="otras" class="angosto" aria-labelledby="t-otras">
-    <h2 id="t-otras">CLI, Python y MCP</h2>
-    <p class="bajada">El lector también corre sin servidor, en la misma máquina.</p>
+  <!-- ======================= MCP y CLI ======================= -->
+  <section class="mcp ancho" id="mcp">
+    <div class="mcp-caja aparece">
+      <div class="sol-mcp" data-velocidad="0.2"><img src="img/sol-liso.svg" alt=""></div>
+      <div class="rotulo" style="color:var(--noche)">CLI · Python · MCP</div>
+      <h2 style="margin-top:14px">También sin servidor.</h2>
+      <p>La línea de comandos, la librería de Python y un servidor MCP para que Claude Code, Claude Desktop o Cursor lean un DNI desde archivos de tu máquina.</p>
+      <div class="codigo"><pre>lector-dni frente.jpg dorso.heic                    <span class="c"># JSON por stdout</span>
+lector-dni frente.jpg dorso.jpg --recortes salida/  <span class="c"># guarda frente, dorso y cara</span>
+lector-dni servir                                   <span class="c"># API y página de prueba</span>
+claude mcp add lector-dni -- lector-dni mcp         <span class="c"># herramienta leer_dni</span></pre></div>
+      <div class="codigo"><pre><span class="k">from</span> lector_dni <span class="k">import</span> leer
 
-    <h3>Línea de comandos</h3>
-    <div class="bloque"><pre><code>lector-dni frente.jpg dorso.heic                    <span class="c"># JSON por stdout; sale con 0 si ok</span>
-lector-dni frente.jpg dorso.jpg --recortes salida/  <span class="c"># además guarda frente, dorso y cara</span>
-lector-dni servir --abrir                           <span class="c"># API y mini web en localhost:8080</span></code></pre></div>
-    <p>Viene en los <a href="https://github.com/nawesan12/lector-dni/releases/latest">ejecutables</a> o con <code>pip</code>. Para la MRZ hace falta Tesseract (<code>brew install tesseract</code> o <code>apt install tesseract-ocr</code>); sin él, igual lee el código del frente.</p>
-
-    <h3>Librería de Python</h3>
-    <div class="bloque"><pre><code>pip install "lector-dni[servidor,heic] @ git+https://github.com/nawesan12/lector-dni"</code></pre></div>
-    <div class="bloque"><pre><code>from lector_dni import leer
-
-l = leer([open("frente.jpg", "rb").read(), open("dorso.jpg", "rb").read()])
-print(l.confianza, l.datos["numero"])</code></pre></div>
-
-    <h3>Agentes de IA (MCP)</h3>
-    <p><code>lector-dni mcp</code> le da a Claude Code, Claude Desktop o Cursor la herramienta <code>leer_dni</code>. Las fotos se leen en tu máquina; al modelo sólo le llegan los datos leídos.</p>
-    <div class="bloque"><pre><code>claude mcp add lector-dni -- lector-dni mcp</code></pre></div>
-    <div class="bloque"><pre><code>{ "mcpServers": { "lector-dni": { "command": "lector-dni", "args": ["mcp"] } } }</code></pre></div>
+l = leer([open(<span class="s">"frente.jpg"</span>, <span class="s">"rb"</span>).read(), open(<span class="s">"dorso.jpg"</span>, <span class="s">"rb"</span>).read()])
+print(l.confianza, l.datos[<span class="s">"numero"</span>])</pre></div>
+      <p style="font-size:15px">La MRZ necesita Tesseract (<code>brew install tesseract</code> o <code>apt install tesseract-ocr</code>); sin él se lee sólo el código del frente.</p>
+    </div>
   </section>
 
-  <section id="privacidad" class="angosto" aria-labelledby="t-privacidad">
-    <h2 id="t-privacidad">Privacidad y límites</h2>
-    <ul class="lista">
-      <li>Las fotos se procesan en memoria y no se guardan. Los logs no llevan datos del DNI y las respuestas van con <code>Cache-Control: no-store</code>.</li>
-      <li>Nada sale de tu servidor: no hay servicios externos ni telemetría.</li>
-      <li>La cara sólo se recorta si la pedís: es un dato biométrico.</li>
-      <li>Lee el DNI tarjeta (desde 2009). La libreta verde y otros documentos no están soportados.</li>
-      <li>Verifica que el documento esté bien leído, no que sea auténtico: para eso hace falta validar contra RENAPER.</li>
-    </ul>
+  <!-- ======================= Privacidad ======================= -->
+  <section class="privacidad ancho" id="privacidad">
+    <div class="rotulo aparece">Privacidad y límites</div>
+    <h2 class="titulo aparece">El DNI no sale<br>de tu servidor.</h2>
+    <div class="garantias">
+      <div class="aparece"><b>En memoria</b><span>Las fotos no se guardan, los logs no llevan datos del DNI y las respuestas van sin caché.</span></div>
+      <div class="aparece"><b>Sin terceros</b><span>No se conecta a ningún servicio externo ni manda telemetría.</span></div>
+      <div class="aparece"><b>La cara, a pedido</b><span>Sólo se recorta con <code>recortes=1</code>: es un dato biométrico.</span></div>
+      <div class="aparece"><b>DNI tarjeta</b><span>Desde 2009. La libreta no está soportada.</span></div>
+      <div class="aparece"><b>Lectura, no autenticidad</b><span>Confirma que los datos estén bien leídos. Para validar el documento hace falta RENAPER.</span></div>
+    </div>
   </section>
 </main>
 
 <footer>
-  <p>lector-dni es software libre (MIT). Hecho en Argentina.</p>
-  <p><a href="https://github.com/nawesan12/lector-dni">Código</a> · <a href="https://github.com/nawesan12/lector-dni/blob/main/CHANGELOG.md">Cambios</a> · <a href="https://github.com/nawesan12/lector-dni/issues">Reportar un problema</a></p>
+  <div class="bandera"><img src="img/sol.svg" alt=""></div>
+  <div class="ancho">
+    <div class="grande">lector<span>-</span>dni</div>
+    <div class="pie">
+      <span>Software libre, MIT. Hecho en Argentina.</span>
+      <span><a href="https://github.com/nawesan12/lector-dni">Código</a> · <a href="https://github.com/nawesan12/lector-dni/releases/latest">Descargas</a> · <a href="https://github.com/nawesan12/lector-dni/blob/main/CHANGELOG.md">Cambios</a> · <a href="https://github.com/nawesan12/lector-dni/issues">Reportar un problema</a></span>
+    </div>
+  </div>
 </footer>
 
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
 <script>
-  // Pestañas accesibles (flechas, Inicio y Fin) y el lenguaje elegido en la URL (#clientes-rust).
+(() => {
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (s) => document.querySelector(s);
+
+  // Barra: sólida al salir de la portada.
+  const barra = $('#barra');
+  const escena = $('#escena');
+  const fijarBarra = () => {
+    const fin = (escena.parentElement.classList.contains('pin-spacer') ? escena.parentElement : escena);
+    barra.classList.toggle('solida', scrollY > fin.offsetTop + fin.offsetHeight - 70);
+  };
+  addEventListener('scroll', fijarBarra, { passive: true }); fijarBarra();
+
+  // Pestañas (flechas, Inicio, Fin).
   const pest = [...document.querySelectorAll('[role="tab"]')];
-  function elegir(b, foco) {
-    for (const x of pest) {
-      const si = x === b;
-      x.setAttribute('aria-selected', si);
-      x.tabIndex = si ? 0 : -1;
-      document.getElementById(x.getAttribute('aria-controls')).hidden = !si;
-    }
+  const elegir = (b, foco) => {
+    for (const x of pest) { const si = x === b; x.setAttribute('aria-selected', si); x.tabIndex = si ? 0 : -1; $('#' + x.getAttribute('aria-controls')).hidden = !si; }
     if (foco) b.focus();
-  }
+  };
   pest.forEach((b, i) => {
-    b.addEventListener('click', () => elegir(b));
-    b.addEventListener('keydown', (e) => {
-      const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: pest.length - 1 }[e.key];
-      if (n === undefined) return;
-      e.preventDefault();
-      elegir(pest[(n + pest.length) % pest.length], true);
-    });
+    b.onclick = () => elegir(b);
+    b.onkeydown = (e) => { const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: pest.length - 1 }[e.key]; if (n === undefined) return; e.preventDefault(); elegir(pest[(n + pest.length) % pest.length], true); };
   });
 
-  // Botón de copiar en cada bloque de código.
-  for (const bloque of document.querySelectorAll('.bloque')) {
-    const b = document.createElement('button');
-    b.className = 'copiar'; b.type = 'button'; b.textContent = 'Copiar';
-    b.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(bloque.querySelector('code').innerText);
-        b.textContent = 'Copiado';
-      } catch { b.textContent = 'No se pudo'; }
-      setTimeout(() => (b.textContent = 'Copiar'), 1500);
-    });
-    bloque.append(b);
+  // Copiar.
+  for (const c of document.querySelectorAll('.codigo')) {
+    const b = document.createElement('button'); b.className = 'copiar'; b.type = 'button'; b.textContent = 'Copiar';
+    b.onclick = async () => { try { await navigator.clipboard.writeText(c.querySelector('pre').innerText); b.textContent = 'Copiado'; } catch { b.textContent = 'No se pudo'; } setTimeout(() => (b.textContent = 'Copiar'), 1500); };
+    c.append(b);
   }
 
-  // Sección actual marcada en la barra.
-  const enlaces = new Map([...document.querySelectorAll('.barra nav a[href^="#"]')].map((a) => [a.getAttribute('href').slice(1), a]));
-  const obs = new IntersectionObserver((es) => {
-    for (const e of es) if (e.isIntersecting) {
-      for (const a of enlaces.values()) a.removeAttribute('aria-current');
-      enlaces.get(e.target.id)?.setAttribute('aria-current', 'true');
-    }
-  }, { rootMargin: '-40% 0px -55% 0px' });
-  for (const id of enlaces.keys()) { const s = document.getElementById(id); if (s) obs.observe(s); }
+  $('#copiar-cmd').onclick = async (e) => {
+    try { await navigator.clipboard.writeText('docker run --rm -p 8080:8080 ghcr.io/nawesan12/lector-dni'); e.target.textContent = 'Copiado'; } catch { e.target.textContent = 'No se pudo'; }
+    setTimeout(() => (e.target.textContent = 'Copiar'), 1500);
+  };
+
+  // Índice de la referencia: sección actual.
+  const enlaces = [...document.querySelectorAll('.ref aside a')];
+  const obs = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) enlaces.forEach((a) => a.classList.toggle('activo', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('.bloque-ref').forEach((b) => obs.observe(b));
+
+  if (quieto || !window.gsap || !window.ScrollTrigger || !window.Lenis) {
+    // Sin movimiento: la tarjeta queda del lado del código, ya leída.
+    return;
+  }
+  document.documentElement.classList.add('anima');
+  gsap.registerPlugin(ScrollTrigger);
+
+  // Scroll suave.
+  const lenis = new Lenis({ lerp: 0.09, smoothWheel: true });
+  lenis.on('scroll', ScrollTrigger.update);
+  gsap.ticker.add((t) => lenis.raf(t * 1000));
+  gsap.ticker.lagSmoothing(0);
+  document.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
+    const id = a.getAttribute('href'); if (id.length < 2) { e.preventDefault(); lenis.scrollTo(0); return; }
+    const t = document.querySelector(id); if (t) { e.preventDefault(); lenis.scrollTo(t, { offset: -80 }); }
+  }));
+
+  // Parallax de capas con data-velocidad.
+  document.querySelectorAll('[data-velocidad]').forEach((el) => {
+    const v = parseFloat(el.dataset.velocidad);
+    gsap.to(el, { yPercent: -120 * v, ease: 'none', scrollTrigger: { trigger: el.closest('section'), start: 'top bottom', end: 'bottom top', scrub: true } });
+  });
+
+  // Canto de la tarjeta: capas apiladas entre el frente y el dorso.
+  const canto = $('#canto');
+  for (let z = -6; z <= 6; z += 0.75) {
+    const c = document.createElement('div');
+    c.className = 'capa' + (Math.round(z / .75) % 2 ? ' osc' : '');
+    c.style.setProperty('--z', z + 'px');
+    canto.append(c);
+  }
+
+  // Vida: inclinación con el puntero (o balanceo solo en el celular), flote y brillo holográfico.
+  const t3d = $('#t3d');
+  const inclX = gsap.quickTo('#t3d-incl', 'rotationX', { duration: .7, ease: 'power3' });
+  const inclY = gsap.quickTo('#t3d-incl', 'rotationY', { duration: .7, ease: 'power3' });
+  const holo = (x, y) => {
+    t3d.style.setProperty('--mx', (x * 100) + '%'); t3d.style.setProperty('--my', (y * 100) + '%');
+    t3d.style.setProperty('--hx', (100 - x * 100) + '%'); t3d.style.setProperty('--hy', (100 - y * 100) + '%');
+    t3d.style.setProperty('--ang', ((x - .5) * 50) + 'deg');
+  };
+  if (matchMedia('(hover: hover)').matches) {
+    addEventListener('pointermove', (e) => {
+      const x = e.clientX / innerWidth, y = e.clientY / innerHeight;
+      inclY((x - .5) * 26); inclX(-(y - .5) * 18); holo(x, y);
+    }, { passive: true });
+  } else {
+    const v = { t: 0 };
+    gsap.to(v, { t: 1, duration: 5, repeat: -1, yoyo: true, ease: 'sine.inOut', onUpdate: () => { inclY((v.t - .5) * 16); inclX((v.t - .5) * -6); holo(v.t, .35 + v.t * .3); } });
+  }
+  gsap.to('#t3d-incl', { y: -10, duration: 2.6, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+
+  // La escena: la tarjeta sale de la mano, se escanea el frente, gira y se lee la MRZ.
+  const movil = matchMedia('(max-width: 900px), (max-aspect-ratio: 1/1)').matches;
+  const ctl = gsap.utils.toArray('.dorso .resalte.ctl');
+  gsap.fromTo('#foto', { scale: 1.06 }, { scale: 1, duration: 2.4, ease: 'power2.out' });
+  const tl = gsap.timeline({ defaults: { ease: 'power2.inOut' }, scrollTrigger: { trigger: '#escena', start: 'top top', end: '+=340%', scrub: 0.8, pin: true, anticipatePin: 1 } });
+  tl.to('#bajar', { opacity: 0, duration: .2 }, 0)
+    .to('#texto', { opacity: 0, y: -40, duration: .7 }, 0)
+    .to('#foto', { scale: movil ? 1.2 : 1.25, opacity: .16, filter: 'blur(6px)', duration: 1.2 }, 0)
+    .to('#luz', { opacity: 1, duration: 1.2 }, 0.2)
+    // La tarjeta sale de la mano.
+    .fromTo('#t3d', { opacity: 0 }, { opacity: 1, duration: .5 }, .45)
+    .fromTo('#t3d-giro', { y: movil ? 160 : 120, rotationX: 38, rotationZ: -7, scale: .72 }, { y: 0, rotationX: 0, rotationZ: 0, scale: 1, duration: 1.1, ease: 'power3.out' }, .45)
+    .fromTo('#brillo', { backgroundPosition: '120% 0' }, { backgroundPosition: '-20% 0', duration: 1.2, ease: 'none' }, .8)
+    // Frente: haz y campos.
+    .set('#haz', { opacity: 1, top: '0%' }, 1.7)
+    .to('#haz', { top: '100%', duration: 1, ease: 'none' }, 1.7)
+    .fromTo('#m1', { opacity: 0, scale: .9 }, { opacity: 1, scale: 1, duration: .2 }, 1.98)
+    .fromTo('#m2', { opacity: 0, scale: .9 }, { opacity: 1, scale: 1, duration: .2 }, 2.12)
+    .fromTo('#m3', { opacity: 0, scale: .9 }, { opacity: 1, scale: 1, duration: .2 }, 2.28)
+    .fromTo('#et-frente', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .25 }, 2.3)
+    .set('#haz', { opacity: 0 }, 2.7)
+    // Gira.
+    .to('#et-frente', { opacity: 0, duration: .2 }, 2.85)
+    .to('#t3d-giro', { rotationY: 180, duration: 1.1, ease: 'power3.inOut' }, 2.9)
+    // Dorso: haz por la MRZ y los cuatro controles, uno por uno.
+    .set('#haz-dorso', { opacity: 1, top: '58%' }, 4.05)
+    .to('#haz-dorso', { top: '100%', duration: .9, ease: 'none' }, 4.05);
+  ctl.forEach((c, i) => tl.fromTo(c, { opacity: 0, scale: .6 }, { opacity: 1, scale: 1, duration: .15, ease: 'back.out(2)' }, 4.2 + i * .14));
+  tl.fromTo('#et-mrz', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .25 }, 4.85)
+    .set('#haz-dorso', { opacity: 0 }, 5)
+    // La tarjeta se corre y aparece la salida.
+    .to('#t3d', { left: movil ? '50%' : '70%', top: movil ? '24%' : '50%', scale: movil ? .8 : .92, duration: .8 }, 5.1)
+    .fromTo('#salida', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .8 }, 5.2)
+    .to({}, { duration: .6 });
+
+  // Apariciones al entrar en pantalla.
+  ScrollTrigger.batch('.aparece', {
+    start: 'top 88%', once: true,
+    onEnter: (els) => gsap.to(els, { opacity: 1, y: 0, duration: .9, stagger: .09, ease: 'power3.out' }),
+  });
+  // Barras de confiabilidad de cada fuente.
+  document.querySelectorAll('[data-nivel]').forEach((b) => gsap.fromTo(b, { scaleX: 0 }, { scaleX: parseFloat(b.dataset.nivel), duration: 1.4, ease: 'power3.out', scrollTrigger: { trigger: b, start: 'top 90%', once: true } }));
+  // Titulares: leve parallax.
+  gsap.utils.toArray('.titulo').forEach((t) => gsap.fromTo(t, { y: 30 }, { y: -30, ease: 'none', scrollTrigger: { trigger: t, start: 'top bottom', end: 'bottom top', scrub: true } }));
+  // Firma del pie.
+  gsap.fromTo('footer .grande', { xPercent: -8 }, { xPercent: 4, ease: 'none', scrollTrigger: { trigger: 'footer', start: 'top bottom', end: 'bottom bottom', scrub: true } });
+})();
 </script>
 </body>
 </html>
