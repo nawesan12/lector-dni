@@ -42,7 +42,7 @@ _cupos = threading.BoundedSemaphore(CONCURRENCIA)
 app = FastAPI(title="Lector de DNI argentino", version=__version__, docs_url="/docs", redoc_url=None)
 
 if not TOKEN:
-    log.warning("sin LECTOR_DNI_TOKEN: la API acepta pedidos de cualquiera")
+    log.warning("sin LECTOR_DNI_TOKEN: cualquiera que llegue a este puerto puede usar la API")
 
 
 def _autorizar(authorization: str = Header(default="")) -> None:

@@ -16,7 +16,9 @@ import sys
 def leer(argv: list[str]) -> int:
     from . import lector
 
-    p = argparse.ArgumentParser(prog="lector-dni", description="Lee los datos de un DNI argentino desde fotos.")
+    p = argparse.ArgumentParser(prog="lector-dni", description="Lee los datos de un DNI argentino desde fotos.",
+                                epilog="También: «lector-dni servir [--puerto 8080] [--abrir]» levanta la API y "
+                                       "una mini web para probarlo en el navegador.")
     p.add_argument("fotos", nargs="+", help="fotos del frente y/o el dorso, en cualquier orden")
     p.add_argument("--exhaustivo", action="store_true", help="leer también el texto del frente para cruzarlo")
     a = p.parse_args(argv)

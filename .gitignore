@@ -11,3 +11,6 @@ dist/
 *.png
 *.heic
 *.webp
+dist/
+*.spec
+.playwright-mcp/
