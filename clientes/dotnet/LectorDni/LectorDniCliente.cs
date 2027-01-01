@@ -49,6 +49,8 @@ public sealed class Foto
 public sealed class LectorDniCliente : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions SinNulos = new()
+        { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
     private readonly HttpClient _http;
     private readonly bool _propio;
     private readonly string _base;
@@ -76,7 +78,16 @@ public sealed class LectorDniCliente : IDisposable
     /// <param name="exhaustivo">Leer también el texto impreso del frente para cruzarlo (más lento).</param>
     /// <param name="recortes">Devolver también la tarjeta enderezada y la cara (<see cref="Lectura.Recortes"/>).</param>
     /// <param name="ct">Cancelación.</param>
-    public async Task<Lectura> LeerAsync(IEnumerable<Foto> fotos, bool exhaustivo, bool recortes, CancellationToken ct = default)
+    public Task<Lectura> LeerAsync(IEnumerable<Foto> fotos, bool exhaustivo, bool recortes, CancellationToken ct = default)
+        => LeerAsync(fotos, exhaustivo, recortes, null, ct);
+
+    /// <param name="fotos">Fotos o PDF: frente y dorso en cualquier orden.</param>
+    /// <param name="exhaustivo">Leer también el texto impreso del frente para cruzarlo (más lento).</param>
+    /// <param name="recortes">Devolver también la tarjeta enderezada y la cara (<see cref="Lectura.Recortes"/>).</param>
+    /// <param name="esperado">Lo que declaró la persona, para compararlo (<see cref="Lectura.Comparacion"/>).</param>
+    /// <param name="ct">Cancelación.</param>
+    public async Task<Lectura> LeerAsync(IEnumerable<Foto> fotos, bool exhaustivo, bool recortes, Esperado? esperado,
+                                         CancellationToken ct = default)
     {
         using var form = new MultipartFormDataContent();
         var hay = false;
@@ -88,6 +99,8 @@ public sealed class LectorDniCliente : IDisposable
             hay = true;
         }
         if (!hay) throw new ArgumentException("Mandá al menos una foto.", nameof(fotos));
+        if (esperado != null)
+            form.Add(new StringContent(JsonSerializer.Serialize(esperado, SinNulos), System.Text.Encoding.UTF8, "application/json"), "esperado");
 
         using var pedido = new HttpRequestMessage(HttpMethod.Post, _base + "/v1/leer" + (exhaustivo && recortes ? "?exhaustivo=1&recortes=1" : exhaustivo ? "?exhaustivo=1" : recortes ? "?recortes=1" : "")) { Content = form };
         if (_token != null) pedido.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);

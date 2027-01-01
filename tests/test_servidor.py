@@ -116,3 +116,26 @@ def test_esquemas_al_dia():
         actual = (raiz / ruta).read_text(encoding="utf-8") if (raiz / ruta).exists() else ""
         assert json.loads(actual or "{}") == json.loads(texto), \
             f"{ruta} está desactualizado: corré python empaquetar/exportar_esquemas.py"
+
+
+def test_compara_con_lo_declarado(cliente, frente_jpg):
+    declarado = {"numero": "30.123.456", "apellido": "Gómez", "nombres": "María", "nacimiento": "12/05/1985"}
+    r = cliente.post("/v1/leer", files={"frente": ("f.jpg", frente_jpg, "image/jpeg")},
+                     data={"esperado": json.dumps(declarado)}, headers=AUT)
+    j = r.json()
+    modelos.Lectura.model_validate(j)
+    assert j["comparacion"] == {"coincide": False, "campos": {"numero": "si", "apellido": "si", "nombres": "parcial",
+                                                              "nacimiento": "si"}}
+    r = cliente.post("/v1/leer", json={"frente": base64.b64encode(frente_jpg).decode(),
+                                       "esperado": {"numero": 30123456, "sexo": "F"}}, headers=AUT)
+    assert r.json()["comparacion"] == {"coincide": True, "campos": {"numero": "si", "sexo": "si"}}
+    r = cliente.post("/v1/leer", files={"frente": ("f.jpg", frente_jpg, "image/jpeg")}, headers=AUT)
+    assert r.json()["comparacion"] is None
+
+
+@pytest.mark.parametrize("malo", ["{no es json", '{"dni": "1"}', "{}", '{"nacimiento": "ayer"}'])
+def test_esperado_invalido_antes_de_leer(cliente, malo):
+    r = cliente.post("/v1/leer", files={"frente": ("f.jpg", b"x", "image/jpeg")}, data={"esperado": malo}, headers=AUT)
+    assert r.status_code == 400 and r.json()["codigo"] == "esperado_invalido"
+    r = cliente.post("/v1/leer", json={"fotos": ["eA=="], "esperado": {"dni": "1"}}, headers=AUT)
+    assert r.status_code == 400 and r.json()["codigo"] == "esperado_invalido"

@@ -55,6 +55,20 @@ public class ClienteTests
     }
 
     [Fact]
+    public async Task Esperado_va_en_el_cuerpo_y_se_lee_la_comparacion()
+    {
+        var falso = new Falso(HttpStatusCode.OK, @"{""ok"":true,""comparacion"":{""coincide"":true,""campos"":{""numero"":""si""}}}");
+        using var lector = new LectorDniCliente("http://lector", null, new HttpClient(falso));
+        var l = await lector.LeerAsync(new[] { Foto.Cualquiera(new byte[] { 1 }) }, false, false,
+                                       new Esperado { Numero = "30123456", Apellido = "Gomez" });
+        Assert.True(l.Comparacion!.Coincide);
+        Assert.Equal("si", l.Comparacion.Campos["numero"]);
+        Assert.Equal("http://lector/v1/leer", falso.Pedido!.RequestUri!.ToString());
+        Assert.Contains("name=esperado", falso.Cuerpo);
+        Assert.Contains(@"{""numero"":""30123456"",""apellido"":""Gomez""}", falso.Cuerpo);
+    }
+
+    [Fact]
     public async Task Un_error_de_la_API_es_LectorDniException()
     {
         var falso = new Falso(HttpStatusCode.Unauthorized, @"{""codigo"":""token_invalido"",""mensaje"":""Falta el token o no es válido.""}");

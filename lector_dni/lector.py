@@ -27,6 +27,7 @@ import numpy as np
 import zxingcpp
 
 from . import cuil as cuil_mod
+from . import comparar as comparar_mod
 from . import frente as frente_mod
 from . import imagen, mrz as mrz_mod, pdf417 as pdf417_mod, tesseract
 
@@ -66,6 +67,7 @@ class Lectura:
     avisos: list[Aviso] = field(default_factory=list)
     ms: int = 0
     recortes: dict[str, str] | None = None  # frente, dorso y cara como data URL JPEG (si se piden)
+    comparacion: dict | None = None  # contra lo declarado (si se pasa `esperado`)
 
     def a_dict(self) -> dict:
         return asdict(self)
@@ -366,11 +368,14 @@ def _fmt(v) -> str:
 
 
 def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = None,
-         presupuesto: float | None = None, recortes: bool = False) -> Lectura:
+         presupuesto: float | None = None, recortes: bool = False, esperado: dict | None = None) -> Lectura:
     """Lee el DNI de las fotos (frente y dorso en cualquier orden; también sirve una sola). Acepta
     JPG, PNG, WebP, HEIC y PDF; una foto o página puede traer las dos caras. `presupuesto`: segundos
     máximos para el OCR (por defecto LECTOR_DNI_PRESUPUESTO, 12). `recortes`: devolver también la
-    tarjeta enderezada de cada lado y la cara del frente (JPEG en data URL)."""
+    tarjeta enderezada de cada lado y la cara del frente (JPEG en data URL). `esperado`: lo que declaró
+    la persona (numero, apellido, nombres, sexo, nacimiento, cuil) para compararlo con lo leído; ver
+    `comparar`. Con datos mal formados levanta `comparar.EsperadoInvalido` antes de leer."""
+    esperado = comparar_mod.validar(esperado) if esperado is not None else None
     inicio = time.monotonic()
     reloj = _Reloj(PRESUPUESTO if presupuesto is None else presupuesto)
     hoy = hoy or date.today()
@@ -481,6 +486,8 @@ def leer(fotos: list[bytes], *, exhaustivo: bool = False, hoy: date | None = Non
             out.avisar("reflejo", "Una de las fotos tiene un reflejo fuerte.")
     if reloj.agotado:
         out.avisar("tiempo_agotado", "La lectura llegó al tope de tiempo: probá con fotos más nítidas.")
+    if esperado is not None:
+        out.comparacion = comparar_mod.comparar(out.datos, out.ok, esperado)
     out.ms = round((time.monotonic() - inicio) * 1000)
     return out
 

@@ -48,3 +48,21 @@ test('sin fotos no llama', async () => {
 	const lector = crearLector({ url: 'http://x', fetch: () => assert.fail('no debería llamar') });
 	await assert.rejects(lector.leer({}), TypeError);
 });
+
+test('esperado va en el cuerpo como JSON, nunca en la URL', async () => {
+	let visto;
+	const s = await servidor((req, res) => {
+		let cuerpo = '';
+		req.on('data', (c) => (cuerpo += c));
+		req.on('end', () => {
+			visto = { url: req.url, cuerpo };
+			res.end(JSON.stringify({ ...LECTURA, comparacion: { coincide: true, campos: { numero: 'si' } } }));
+		});
+	});
+	const lector = crearLector({ url: `http://127.0.0.1:${s.address().port}` });
+	const r = await lector.leer([new Uint8Array([1])], { esperado: { numero: '30123456', apellido: 'Gómez' } });
+	s.close();
+	assert.equal(r.comparacion.coincide, true);
+	assert.equal(visto.url, '/v1/leer');
+	assert.match(visto.cuerpo, /name="esperado"\r\n\r\n\{"numero":"30123456","apellido":"Gómez"\}/);
+});

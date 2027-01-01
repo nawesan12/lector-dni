@@ -32,6 +32,36 @@
       "title": "Aviso",
       "type": "object"
     },
+    "Comparacion": {
+      "description": "Sólo si se pasa «esperado». Los nombres se comparan sin tildes, mayúsculas ni orden.",
+      "properties": {
+        "coincide": {
+          "description": "La lectura es confiable (alta o media) y todos los campos declarados dan «si».",
+          "title": "Coincide",
+          "type": "boolean"
+        },
+        "campos": {
+          "additionalProperties": {
+            "enum": [
+              "si",
+              "parcial",
+              "no",
+              "sin_leer"
+            ],
+            "type": "string"
+          },
+          "description": "Por campo declarado: si (igual), parcial (uno contenido en el otro, o una letra de diferencia en un nombre largo), no, o sin_leer (el lector no lo leyó).",
+          "title": "Campos",
+          "type": "object"
+        }
+      },
+      "required": [
+        "coincide",
+        "campos"
+      ],
+      "title": "Comparacion",
+      "type": "object"
+    },
     "Datos": {
       "description": "Datos impresos del DNI. Lo que no se leyó va como cadena vacía.",
       "properties": {
@@ -374,6 +404,18 @@
       ],
       "default": null,
       "description": "La tarjeta enderezada y la cara, si se pidieron."
+    },
+    "comparacion": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Comparacion"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Lo leído contra lo declarado, si se pasó «esperado»."
     }
   },
   "required": [

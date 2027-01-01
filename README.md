@@ -101,6 +101,29 @@ curl -H 'Content-Type: application/json' \
   [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), que viene
   incluido. En la CLI: `lector-dni frente.jpg dorso.jpg --recortes carpeta/`.
 
+**Comparar con lo que declaró la persona.** Si tu formulario ya pidió número, nombre o nacimiento,
+mandalos en el campo `esperado` (JSON, en el cuerpo: nunca en la URL) y la respuesta trae `comparacion`:
+
+```bash
+curl -F frente=@frente.jpg -F dorso=@dorso.jpg \
+  -F 'esperado={"numero": "30.123.456", "apellido": "Gómez", "nombres": "María", "nacimiento": "12/05/1985"}' \
+  http://localhost:8080/v1/leer
+```
+
+```json
+"comparacion": {
+  "coincide": false,
+  "campos": {"numero": "si", "apellido": "si", "nombres": "parcial", "nacimiento": "si"}
+}
+```
+
+Por campo: `si` (igual, sin importar mayúsculas, tildes, puntos, guiones ni el orden de los nombres),
+`parcial` (uno contenido en el otro: declaró «María» y el DNI dice «María Laura», o un nombre largo
+que la MRZ cortó, o una letra de diferencia en un nombre de 6 letras o más), `no`, o `sin_leer`.
+`coincide` es verdadero sólo si la lectura es confiable (alta o media) y todos dan `si`: un `parcial`
+lo decidís vos. Acepta `numero`, `apellido`, `nombres`, `sexo`, `nacimiento` (AAAA-MM-DD o
+DD/MM/AAAA) y `cuil`. En la CLI: `--esperado '{"numero": "30123456"}'`, y sale con 0 sólo si coincide.
+
 | Variable | Para qué | Por defecto |
 |---|---|---|
 | `LECTOR_DNI_TOKEN` | exige `Authorization: Bearer …` | sin token |
@@ -117,7 +140,7 @@ La documentación interactiva está en `/docs` y el OpenAPI en `/openapi.json` (
 
 | HTTP | `codigo` |
 |---|---|
-| 400 | `sin_fotos`, `demasiadas_fotos` (más de 4), `base64_invalido`, `pedido_invalido` |
+| 400 | `sin_fotos`, `demasiadas_fotos` (más de 4), `base64_invalido`, `pedido_invalido`, `esperado_invalido` |
 | 401 | `token_invalido` |
 | 413 | `foto_muy_pesada` |
 | 415 | `formato_no_soportado` (ni multipart ni JSON) |
@@ -163,11 +186,11 @@ Clientes oficiales de la API, con tipos, el `codigo` de los errores y pruebas en
 |---|---|---|
 | JavaScript / TypeScript | [`clientes/js`](clientes/js) | copiá `clientes/js/src` (sin dependencias) |
 | C# / .NET 8 y .NET Standard 2.0 | [`clientes/dotnet`](clientes/dotnet) | `dotnet add reference clientes/dotnet/LectorDni` |
-| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.4.0` |
+| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.5.0` |
 | Go | [`clientes/go`](clientes/go) | `go get github.com/nawesan12/lector-dni/clientes/go` |
 | PHP 8.1+ | [`clientes/php`](clientes/php) | Composer con el repo como `vcs` |
 | Swift (iOS 15+, macOS, Linux) | [`clientes/swift`](clientes/swift) | Swift Package Manager: `https://github.com/nawesan12/lector-dni` |
-| Rust | [`clientes/rust`](clientes/rust) | `lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.4.0" }` |
+| Rust | [`clientes/rust`](clientes/rust) | `lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.5.0" }` |
 | Python (sólo la API, sin OpenCV) | [`clientes/python`](clientes/python) | `pip install "git+https://github.com/nawesan12/lector-dni#subdirectory=clientes/python"` |
 | Ruby 2.6+ | [`clientes/ruby`](clientes/ruby) | Bundler: `git:` el repo + `glob: "clientes/ruby/*.gemspec"` |
 
@@ -253,6 +276,20 @@ if l.ok: print(l.datos.numero)
 l = LectorDni::Cliente.new("http://localhost:8080", token: token).leer(frente: File.binread("frente.jpg"))
 puts l.datos.numero if l.ok?
 ```
+
+**Comparar con lo declarado** (ver arriba), en cada cliente:
+
+| Lenguaje | Cómo |
+|---|---|
+| JS / TS | `lector.leer(fotos, { esperado: { numero, apellido } })` → `l.comparacion.coincide` |
+| .NET | `LeerAsync(fotos, false, false, new Esperado { Numero = "30123456" })` → `l.Comparacion` |
+| Java / Kotlin | `leer(fotos, false, false, new Esperado().numero("30123456"))` → `l.comparacion` |
+| Go | `LeerCon(ctx, lectordni.Opciones{Esperado: &lectordni.Esperado{Numero: "30123456"}}, fotos...)` |
+| PHP | `$lector->leer($fotos, esperado: ['numero' => '30123456'])` → `$l['comparacion']` |
+| Swift | `leer(fotos, esperado: Esperado(numero: "30123456"))` → `l.comparacion` |
+| Rust | `leer_y_comparar(&fotos, Opciones::default(), &Esperado { numero: Some(..), ..Default::default() })` |
+| Python | `leer(frente=..., esperado={"numero": "30123456"})` → `l.comparacion` |
+| Ruby | `leer(frente: ..., esperado: { numero: "30123456" })` → `l.comparacion` |
 
 En apps móviles, no pongas el token dentro de la app: que la app le mande las fotos a tu backend y el
 backend llame al lector.

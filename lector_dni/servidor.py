@@ -2,7 +2,9 @@
 
     POST /v1/leer      multipart: «frente» y/o «dorso», o una o más «fotos» (en cualquier orden), o
                        JSON con las fotos en base64. ?exhaustivo=1 además lee el texto del frente;
-                       ?recortes=1 devuelve la tarjeta enderezada y la cara.
+                       ?recortes=1 devuelve la tarjeta enderezada y la cara. El campo «esperado»
+                       (JSON: numero, apellido, nombres, sexo, nacimiento, cuil) compara lo leído con
+                       lo que declaró la persona; va en el cuerpo, nunca en la URL.
     GET  /salud        estado y si Tesseract está instalado
     GET  /             mini web para probarlo desde el navegador o el celular
     GET  /docs         documentación interactiva (OpenAPI en /openapi.json)
@@ -27,6 +29,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hmac
+import json
 import logging
 import os
 import threading
@@ -40,7 +43,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, lector, modelos, tesseract
+from . import __version__, comparar, lector, modelos, tesseract
 
 log = logging.getLogger("lector_dni")
 
@@ -54,7 +57,7 @@ SIN_WEB = os.environ.get("LECTOR_DNI_SIN_WEB", "") not in ("", "0")
 # Códigos de error estables (el mensaje puede cambiar; el código no).
 CODIGOS = {
     "token_invalido": 401, "sin_fotos": 400, "demasiadas_fotos": 400, "foto_muy_pesada": 413,
-    "base64_invalido": 400, "pedido_invalido": 400, "formato_no_soportado": 415, "ocupado": 503,
+    "base64_invalido": 400, "pedido_invalido": 400, "esperado_invalido": 400, "formato_no_soportado": 415, "ocupado": 503,
     "no_encontrado": 404,
 }
 
@@ -149,17 +152,36 @@ def _de_base64(valor: str) -> bytes:
         raise ErrorApi("base64_invalido", "Una de las fotos no es base64 válido.") from e
 
 
-async def _fotos_del_pedido(request: Request) -> tuple[list[bytes], modelos.PedidoBase64 | None]:
+def _esperado(valor) -> dict | None:
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, str):
+        try:
+            valor = json.loads(valor)
+        except ValueError as e:
+            raise ErrorApi("esperado_invalido", "«esperado» tiene que ser JSON, por ejemplo {\"numero\": \"30123456\"}.") from e
+    try:
+        return comparar.validar(valor)
+    except comparar.EsperadoInvalido as e:
+        raise ErrorApi("esperado_invalido", str(e)) from e
+
+
+async def _fotos_del_pedido(request: Request) -> tuple[list[bytes], modelos.PedidoBase64 | None, dict | None]:
     tipo = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if tipo == "application/json":
+        cuerpo = await request.body()
         try:
-            p = modelos.PedidoBase64.model_validate_json(await request.body())
+            p = modelos.PedidoBase64.model_validate_json(cuerpo)
         except ValidationError as e:
+            if any(err["loc"][:1] == ("esperado",) for err in e.errors()):
+                raise ErrorApi("esperado_invalido", "«esperado» sólo admite numero, apellido, nombres, sexo, "
+                                                    "nacimiento y cuil, como texto.") from e
             raise ErrorApi("pedido_invalido", "El JSON tiene que traer «frente», «dorso» o «fotos» en base64.") from e
         valores = [x for x in (p.frente, p.dorso) if x] + p.fotos
         if len(valores) > MAX_FOTOS:
             raise ErrorApi("demasiadas_fotos", f"Hasta {MAX_FOTOS} fotos por pedido.")
-        return [_de_base64(x) for x in valores], p
+        esperado = _esperado(p.esperado.model_dump(exclude_none=True)) if p.esperado else None
+        return [_de_base64(x) for x in valores], p, esperado
     if tipo in ("multipart/form-data", "application/x-www-form-urlencoded"):
         form = await request.form(max_files=MAX_FOTOS + 1, max_fields=10)
         # «frente», «dorso», «fotos», «foto» y también «fotos[0]», «fotos[]» (PHP, formularios HTML).
@@ -167,16 +189,17 @@ async def _fotos_del_pedido(request: Request) -> tuple[list[bytes], modelos.Pedi
         archivos = [v for k, v in form.multi_items() if k.split("[", 1)[0] in nombres and hasattr(v, "read")]
         if len(archivos) > MAX_FOTOS:
             raise ErrorApi("demasiadas_fotos", f"Hasta {MAX_FOTOS} fotos por pedido.")
-        return [_tope(await f.read(MAX_BYTES + 1)) for f in archivos], None
+        esperado = _esperado(form.get("esperado") if isinstance(form.get("esperado"), str) else None)
+        return [_tope(await f.read(MAX_BYTES + 1)) for f in archivos], None, esperado
     raise ErrorApi("formato_no_soportado", "Mandá las fotos como multipart/form-data o JSON con base64.")
 
 
-def _leer_con_cupo(fotos: list[bytes], exhaustivo: bool, recortes: bool) -> lector.Lectura:
+def _leer_con_cupo(fotos: list[bytes], exhaustivo: bool, recortes: bool, esperado: dict | None) -> lector.Lectura:
     # Espera su turno en el hilo de trabajo, no en el event loop.
     if not _cupos.acquire(timeout=30):
         raise ErrorApi("ocupado", "Hay muchas lecturas en curso, probá de nuevo en un rato.")
     try:
-        return lector.leer(fotos, exhaustivo=exhaustivo, recortes=recortes)
+        return lector.leer(fotos, exhaustivo=exhaustivo, recortes=recortes, esperado=esperado)
     finally:
         _cupos.release()
 
@@ -192,6 +215,8 @@ _CUERPO = {
                     "dorso": {"type": "string", "format": "binary", "description": "Foto del dorso."},
                     "fotos": {"type": "array", "items": {"type": "string", "format": "binary"},
                               "description": "Fotos o PDF en cualquier orden (el lector detecta el lado)."},
+                    "esperado": {"type": "string", "description": "JSON con lo que declaró la persona "
+                                 "(numero, apellido, nombres, sexo, nacimiento, cuil) para compararlo."},
                 },
             }},
             "application/json": {"schema": {"$ref": "#/components/schemas/PedidoBase64"}},
@@ -206,12 +231,13 @@ _ERRORES = {c: {"model": modelos.Error} for c in sorted(set(CODIGOS.values()) - 
 async def leer(request: Request, exhaustivo: bool = False, recortes: bool = False):
     """Lee el DNI de una o más fotos (JPG, PNG, WebP, HEIC) o un PDF escaneado. Frente y dorso pueden
     ir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos. Con `recortes=1`
-    también devuelve la tarjeta enderezada de cada lado y la cara del frente."""
-    fotos, json_ = await _fotos_del_pedido(request)
+    también devuelve la tarjeta enderezada de cada lado y la cara del frente. Con el campo `esperado`
+    compara lo leído con lo que declaró la persona y responde `comparacion`."""
+    fotos, json_, esperado = await _fotos_del_pedido(request)
     if not fotos:
         raise ErrorApi("sin_fotos", "Mandá al menos una foto («frente», «dorso» o «fotos»).")
     r = await run_in_threadpool(_leer_con_cupo, fotos, exhaustivo or bool(json_ and json_.exhaustivo),
-                                recortes or bool(json_ and json_.recortes))
+                                recortes or bool(json_ and json_.recortes), esperado)
     log.info("lectura confianza=%s fuentes=%s ms=%d", r.confianza,
              ",".join(k for k, v in r.verificaciones.items() if v is True), r.ms)
     return JSONResponse(r.a_dict(), headers={"Cache-Control": "no-store"})

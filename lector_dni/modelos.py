@@ -65,6 +65,28 @@ class Recortes(BaseModel):
     cara: str | None = Field(None, description="La foto de la persona, recortada del frente (3:4).")
 
 
+Coincidencia = Literal["si", "parcial", "no", "sin_leer"]
+
+
+class Esperado(BaseModel):
+    """Lo que declaró la persona (por ejemplo, en un formulario), para compararlo con lo leído."""
+    model_config = ConfigDict(extra="forbid", coerce_numbers_to_str=True)
+    numero: str | None = Field(None, examples=["30123456"])
+    apellido: str | None = None
+    nombres: str | None = None
+    sexo: str | None = Field(None, description="M, F o X.")
+    nacimiento: str | None = Field(None, description="AAAA-MM-DD o DD/MM/AAAA.")
+    cuil: str | None = Field(None, description="Con o sin guiones.")
+
+
+class Comparacion(BaseModel):
+    """Sólo si se pasa «esperado». Los nombres se comparan sin tildes, mayúsculas ni orden."""
+    coincide: bool = Field(description="La lectura es confiable (alta o media) y todos los campos declarados dan «si».")
+    campos: dict[str, Coincidencia] = Field(
+        description="Por campo declarado: si (igual), parcial (uno contenido en el otro, o una letra de "
+                    "diferencia en un nombre largo), no, o sin_leer (el lector no lo leyó).")
+
+
 class Lectura(BaseModel):
     """Respuesta de POST /v1/leer y salida de la CLI `lector-dni`."""
     model_config = ConfigDict(title="Lectura de un DNI argentino")
@@ -83,6 +105,7 @@ class Lectura(BaseModel):
     avisos: list[Aviso]
     ms: int = Field(description="Milisegundos que tardó la lectura.")
     recortes: Recortes | None = Field(None, description="La tarjeta enderezada y la cara, si se pidieron.")
+    comparacion: Comparacion | None = Field(None, description="Lo leído contra lo declarado, si se pasó «esperado».")
 
 
 class PedidoBase64(BaseModel):
@@ -92,6 +115,7 @@ class PedidoBase64(BaseModel):
     fotos: list[str] = Field(default_factory=list, description="Fotos en cualquier orden.")
     exhaustivo: bool = Field(False, description="Leer también el texto impreso del frente para cruzarlo.")
     recortes: bool = Field(False, description="Devolver la tarjeta enderezada y la cara del frente.")
+    esperado: Esperado | None = Field(None, description="Lo que declaró la persona, para compararlo con lo leído.")
 
 
 class Error(BaseModel):

@@ -33,7 +33,8 @@ export function crearLector({ url, token, fetch: f = globalThis.fetch, espera = 
 	return {
 		/**
 		 * @param {Record<string, any> | any[]} fotos  { frente, dorso } o una lista en cualquier orden
-		 * @param {{ exhaustivo?: boolean, recortes?: boolean, signal?: AbortSignal }} [opc]  recortes: la tarjeta enderezada y la cara
+		 * @param {{ exhaustivo?: boolean, recortes?: boolean, esperado?: Record<string, string | number>, signal?: AbortSignal }} [opc]
+		 *   recortes: la tarjeta enderezada y la cara; esperado: lo que declaró la persona, para compararlo
 		 */
 		async leer(fotos, opc = {}) {
 			const form = new FormData();
@@ -42,6 +43,7 @@ export function crearLector({ url, token, fetch: f = globalThis.fetch, espera = 
 				: Object.entries(fotos).filter(([, v]) => v != null);
 			if (!lista.length) throw new TypeError('Mandá al menos una foto.');
 			lista.forEach(([campo, foto], i) => form.append(campo, aBlob(foto), `foto${i}.jpg`));
+			if (opc.esperado) form.append('esperado', JSON.stringify(opc.esperado));
 			const signal = opc.signal ?? (AbortSignal.timeout ? AbortSignal.timeout(espera) : undefined);
 			const q = new URLSearchParams();
 			if (opc.exhaustivo) q.set('exhaustivo', '1');

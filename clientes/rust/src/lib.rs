@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Respuesta de `POST /v1/leer` (esquema/lectura.schema.json).
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -30,7 +30,8 @@ pub struct Lectura {
     pub fuentes: HashMap<String, String>,
     pub edad: Option<u32>,
     pub vencido: Option<bool>,
-    /// `2012` (código en el frente), `2009` (código en el dorso), `desconocido` o vacío.
+    /// `2012` (código en el frente), `2009` (código en el dorso), `nuevo` (sin PDF417: QR en el dorso),
+    /// `desconocido` o vacío.
     pub formato: String,
     pub verificaciones: Verificaciones,
     pub imagenes: Vec<Imagen>,
@@ -39,6 +40,37 @@ pub struct Lectura {
     pub ms: u64,
     /// Sólo si se pidieron ([`Opciones::recortes`]).
     pub recortes: Option<Recortes>,
+    /// Sólo con [`Lector::leer_y_comparar`]: lo leído contra lo declarado.
+    pub comparacion: Option<Comparacion>,
+}
+
+/// Lo que declaró la persona, para compararlo con lo leído. Lo que queda en `None` no se compara.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Esperado {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub numero: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apellido: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nombres: Option<String>,
+    /// `M`, `F` o `X`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sexo: Option<String>,
+    /// `AAAA-MM-DD` o `DD/MM/AAAA`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nacimiento: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cuil: Option<String>,
+}
+
+/// Lo leído contra lo declarado.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct Comparacion {
+    /// La lectura es confiable (alta o media) y todos los campos declarados dan `si`.
+    pub coincide: bool,
+    /// Por campo declarado: `si`, `parcial`, `no` o `sin_leer`.
+    pub campos: HashMap<String, String>,
 }
 
 /// La tarjeta enderezada de cada lado y la cara del frente, como data URL JPEG.
@@ -150,17 +182,33 @@ pub struct Foto {
 
 impl Foto {
     pub fn frente(datos: Vec<u8>) -> Self {
-        Foto { campo: "frente", datos, tipo: "image/jpeg" }
+        Foto {
+            campo: "frente",
+            datos,
+            tipo: "image/jpeg",
+        }
     }
     pub fn dorso(datos: Vec<u8>) -> Self {
-        Foto { campo: "dorso", datos, tipo: "image/jpeg" }
+        Foto {
+            campo: "dorso",
+            datos,
+            tipo: "image/jpeg",
+        }
     }
     /// Una foto de cualquier lado, o las dos caras juntas.
     pub fn cualquiera(datos: Vec<u8>) -> Self {
-        Foto { campo: "fotos", datos, tipo: "image/jpeg" }
+        Foto {
+            campo: "fotos",
+            datos,
+            tipo: "image/jpeg",
+        }
     }
     pub fn pdf(datos: Vec<u8>) -> Self {
-        Foto { campo: "fotos", datos, tipo: "application/pdf" }
+        Foto {
+            campo: "fotos",
+            datos,
+            tipo: "application/pdf",
+        }
     }
 }
 
@@ -168,7 +216,11 @@ impl Foto {
 #[derive(Debug)]
 pub enum Error {
     /// La API respondió con error. `codigo` es estable (token_invalido, sin_fotos, ocupado…).
-    Api { estado: u16, codigo: String, mensaje: String },
+    Api {
+        estado: u16,
+        codigo: String,
+        mensaje: String,
+    },
     /// No se pudo hablar con la API.
     Red(reqwest::Error),
     /// La CLI local falló o no devolvió JSON.
@@ -178,7 +230,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Api { estado, mensaje, .. } => write!(f, "lector-dni: {estado} {mensaje}"),
+            Error::Api {
+                estado, mensaje, ..
+            } => write!(f, "lector-dni: {estado} {mensaje}"),
             Error::Red(e) => write!(f, "lector-dni: {e}"),
             Error::Local(e) => write!(f, "lector-dni: {e}"),
         }
@@ -203,7 +257,10 @@ pub struct Lector {
 
 impl Lector {
     pub fn new(url: &str, token: Option<&str>) -> Self {
-        let http = reqwest::Client::builder().timeout(Duration::from_secs(60)).build().expect("cliente HTTP");
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .expect("cliente HTTP");
         Self::con_cliente(url, token, http)
     }
 
@@ -228,20 +285,62 @@ impl Lector {
 
     /// Además lee el texto del frente para cruzarlo (más lento).
     pub async fn leer_exhaustivo(&self, fotos: &[Foto]) -> Result<Lectura, Error> {
-        self.pedir(fotos, Opciones { exhaustivo: true, ..Default::default() }).await
+        self.pedir(
+            fotos,
+            Opciones {
+                exhaustivo: true,
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    /// Lee y compara con lo que declaró la persona ([`Lectura::comparacion`]).
+    pub async fn leer_y_comparar(
+        &self,
+        fotos: &[Foto],
+        opciones: Opciones,
+        esperado: &Esperado,
+    ) -> Result<Lectura, Error> {
+        self.pedir_con(fotos, opciones, Some(esperado)).await
     }
 
     async fn pedir(&self, fotos: &[Foto], o: Opciones) -> Result<Lectura, Error> {
+        self.pedir_con(fotos, o, None).await
+    }
+
+    async fn pedir_con(
+        &self,
+        fotos: &[Foto],
+        o: Opciones,
+        esperado: Option<&Esperado>,
+    ) -> Result<Lectura, Error> {
         if fotos.is_empty() {
-            return Err(Error::Api { estado: 0, codigo: "sin_fotos".into(), mensaje: "Mandá al menos una foto.".into() });
+            return Err(Error::Api {
+                estado: 0,
+                codigo: "sin_fotos".into(),
+                mensaje: "Mandá al menos una foto.".into(),
+            });
         }
         let mut form = reqwest::multipart::Form::new();
         for (i, f) in fotos.iter().enumerate() {
-            let ext = if f.tipo == "application/pdf" { "pdf" } else { "jpg" };
+            let ext = if f.tipo == "application/pdf" {
+                "pdf"
+            } else {
+                "jpg"
+            };
             let parte = reqwest::multipart::Part::bytes(f.datos.clone())
                 .file_name(format!("foto{i}.{ext}"))
                 .mime_str(f.tipo)?;
             form = form.part(f.campo, parte);
+        }
+        if let Some(e) = esperado {
+            let json =
+                serde_json::to_string(e).map_err(|e| Error::Local(format!("esperado: {e}")))?;
+            form = form.part(
+                "esperado",
+                reqwest::multipart::Part::text(json).mime_str("application/json")?,
+            );
         }
         let mut url = format!("{}/v1/leer", self.url);
         let q: Vec<&str> = [(o.exhaustivo, "exhaustivo=1"), (o.recortes, "recortes=1")]
@@ -269,10 +368,19 @@ impl Lector {
                 detail: String,
             }
             let e: E = serde_json::from_slice(&cuerpo).unwrap_or_default();
-            let mensaje = if e.mensaje.is_empty() { e.detail } else { e.mensaje };
-            return Err(Error::Api { estado, codigo: e.codigo, mensaje });
+            let mensaje = if e.mensaje.is_empty() {
+                e.detail
+            } else {
+                e.mensaje
+            };
+            return Err(Error::Api {
+                estado,
+                codigo: e.codigo,
+                mensaje,
+            });
         }
-        serde_json::from_slice(&cuerpo).map_err(|e| Error::Local(format!("respuesta inválida: {e}")))
+        serde_json::from_slice(&cuerpo)
+            .map_err(|e| Error::Local(format!("respuesta inválida: {e}")))
     }
 }
 
@@ -289,7 +397,10 @@ pub fn leer_local_con(binario: &str, rutas: &[&str]) -> Result<Lectura, Error> {
         .map_err(|e| Error::Local(format!("no se pudo correr {binario}: {e}")))?;
     // Sale con 1 cuando la lectura no es confiable: igual hay JSON.
     if !matches!(salida.status.code(), Some(0) | Some(1)) {
-        return Err(Error::Local(String::from_utf8_lossy(&salida.stderr).trim().to_string()));
+        return Err(Error::Local(
+            String::from_utf8_lossy(&salida.stderr).trim().to_string(),
+        ));
     }
-    serde_json::from_slice(&salida.stdout).map_err(|e| Error::Local(format!("la CLI no devolvió JSON: {e}")))
+    serde_json::from_slice(&salida.stdout)
+        .map_err(|e| Error::Local(format!("la CLI no devolvió JSON: {e}")))
 }

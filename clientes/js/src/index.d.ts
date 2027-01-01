@@ -52,6 +52,35 @@ export interface Lectura {
 	ms: number;
 	/** Sólo con `recortes: true`: JPEG en data URL («data:image/jpeg;base64,…»). */
 	recortes?: { frente?: string | null; dorso?: string | null; cara?: string | null } | null;
+	/** Sólo con `esperado`: lo leído contra lo declarado. */
+	comparacion?: Comparacion | null;
+}
+
+export type Coincidencia = 'si' | 'parcial' | 'no' | 'sin_leer';
+
+export interface Comparacion {
+	/** La lectura es confiable (alta o media) y todos los campos declarados dan «si». */
+	coincide: boolean;
+	campos: Partial<Record<keyof Esperado, Coincidencia>>;
+}
+
+/** Lo que declaró la persona. Nacimiento: AAAA-MM-DD o DD/MM/AAAA. */
+export interface Esperado {
+	numero?: string | number;
+	apellido?: string;
+	nombres?: string;
+	sexo?: 'M' | 'F' | 'X' | string;
+	nacimiento?: string;
+	cuil?: string;
+}
+
+export interface OpcionesLectura {
+	exhaustivo?: boolean;
+	/** La tarjeta enderezada y la cara. */
+	recortes?: boolean;
+	/** Compara lo leído con lo declarado y responde `comparacion`. */
+	esperado?: Esperado;
+	signal?: AbortSignal;
 }
 
 export type Foto = Blob | ArrayBuffer | ArrayBufferView;
@@ -63,7 +92,7 @@ export class ErrorLector extends Error {
 }
 
 export interface Lector {
-	leer(fotos: { frente?: Foto; dorso?: Foto } | Foto[], opc?: { exhaustivo?: boolean; recortes?: boolean; signal?: AbortSignal }): Promise<Lectura>;
+	leer(fotos: { frente?: Foto; dorso?: Foto } | Foto[], opc?: OpcionesLectura): Promise<Lectura>;
 	salud(): Promise<{ ok: boolean; version: string; tesseract: boolean; idiomas: string[] }>;
 }
 

@@ -3,6 +3,17 @@
 El formato de la respuesta sólo suma campos entre versiones: lo que ya existe no cambia de nombre ni
 de tipo. Los clientes ignoran los campos que no conocen.
 
+## 0.5.0
+
+- **Comparar con lo que declaró la persona**: el campo `esperado` (`numero`, `apellido`, `nombres`, `sexo`,
+  `nacimiento`, `cuil`) en el multipart o en el JSON, `--esperado` en la CLI o `esperado` en la herramienta MCP.
+  La respuesta trae `comparacion`: por campo `si`, `parcial`, `no` o `sin_leer`, y `coincide` sólo si la
+  lectura es confiable y todo da `si`. Los nombres se comparan sin tildes, mayúsculas ni orden, y toleran
+  un nombre de menos, uno cortado por la MRZ o una letra de diferencia en nombres largos (`parcial`).
+  Error nuevo `esperado_invalido` (400), antes de leer las fotos.
+- Los 9 clientes aceptan `esperado` y leen `comparacion`.
+- La CLI, con `--esperado`, sale con 0 sólo si coincide.
+
 ## 0.4.0
 
 - **DNI nuevo** (sin PDF417 en el frente, con QR en el dorso): el texto del frente se lee en varias pasadas

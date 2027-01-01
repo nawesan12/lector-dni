@@ -1,13 +1,15 @@
 """Uso:
 
-    lector-dni frente.jpg dorso.jpg [--exhaustivo] [--recortes CARPETA]
+    lector-dni frente.jpg dorso.jpg [--exhaustivo] [--recortes CARPETA] [--esperado JSON]
                                                        imprime la lectura en JSON; con --recortes guarda
-                                                       frente.jpg, dorso.jpg y cara.jpg enderezados
+                                                       frente.jpg, dorso.jpg y cara.jpg enderezados; con
+                                                       --esperado la compara con lo declarado
     lector-dni servir [--puerto 8080] [--host 127.0.0.1] [--abrir]
                                                        API + mini web para probarlo en el navegador
     lector-dni mcp                                     servidor MCP por stdio (herramienta leer_dni)
 
-Al leer, sale con 0 si la lectura es confiable (alta o media), 1 si no y 2 si hubo un error."""
+Al leer, sale con 0 si la lectura es confiable (alta o media), 1 si no y 2 si hubo un error. Con
+--esperado, 0 sólo si además coincide con lo declarado."""
 
 from __future__ import annotations
 
@@ -26,7 +28,18 @@ def leer(argv: list[str]) -> int:
     p.add_argument("--exhaustivo", action="store_true", help="leer también el texto del frente para cruzarlo")
     p.add_argument("--recortes", metavar="CARPETA",
                    help="guardar ahí la tarjeta enderezada (frente.jpg, dorso.jpg) y la cara (cara.jpg)")
+    p.add_argument("--esperado", metavar="JSON",
+                   help='lo que declaró la persona, para compararlo: \'{"numero": "30123456", "apellido": "..."}\' '
+                        '(numero, apellido, nombres, sexo, nacimiento, cuil); con --esperado, sale con 0 sólo si coincide')
     a = p.parse_args(argv)
+    esperado = None
+    if a.esperado is not None:
+        from . import comparar
+        try:
+            esperado = comparar.validar(json.loads(a.esperado))
+        except ValueError as e:  # JSON mal formado o EsperadoInvalido
+            print(f"--esperado: {e if isinstance(e, comparar.EsperadoInvalido) else 'no es JSON válido'}", file=sys.stderr)
+            return 2
     try:
         fotos = []
         for ruta in a.fotos:
@@ -38,7 +51,7 @@ def leer(argv: list[str]) -> int:
     except OSError as e:
         print(f"no se pudo abrir {e.filename}: {e.strerror}", file=sys.stderr)
         return 2
-    r = lector.leer(fotos, exhaustivo=a.exhaustivo, recortes=bool(a.recortes))
+    r = lector.leer(fotos, exhaustivo=a.exhaustivo, recortes=bool(a.recortes), esperado=esperado)
     salida = r.a_dict()
     if a.recortes:
         import base64
@@ -56,6 +69,8 @@ def leer(argv: list[str]) -> int:
             return 2
     json.dump(salida, sys.stdout, ensure_ascii=False, indent=2)
     print()
+    if esperado is not None:
+        return 0 if r.comparacion and r.comparacion["coincide"] else 1
     return 0 if r.ok else 1
 
 

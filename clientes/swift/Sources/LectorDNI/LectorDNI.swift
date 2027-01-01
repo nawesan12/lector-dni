@@ -50,11 +50,14 @@ public final class LectorDNI: @unchecked Sendable {
 
     /// Lee el DNI de una o más fotos (frente y dorso en cualquier orden; alcanza con una).
     /// `recortes`: devolver también la tarjeta enderezada y la cara (`Lectura.recortes`).
-    public func leer(_ fotos: Foto..., exhaustivo: Bool = false, recortes: Bool = false) async throws -> Lectura {
-        try await leer(fotos, exhaustivo: exhaustivo, recortes: recortes)
+    /// `esperado`: lo que declaró la persona, para compararlo (`Lectura.comparacion`).
+    public func leer(_ fotos: Foto..., exhaustivo: Bool = false, recortes: Bool = false,
+                     esperado: Esperado? = nil) async throws -> Lectura {
+        try await leer(fotos, exhaustivo: exhaustivo, recortes: recortes, esperado: esperado)
     }
 
-    public func leer(_ fotos: [Foto], exhaustivo: Bool = false, recortes: Bool = false) async throws -> Lectura {
+    public func leer(_ fotos: [Foto], exhaustivo: Bool = false, recortes: Bool = false,
+                     esperado: Esperado? = nil) async throws -> Lectura {
         guard !fotos.isEmpty else {
             throw ErrorLector(estado: 0, codigo: "sin_fotos", mensaje: "Mandá al menos una foto.")
         }
@@ -65,6 +68,14 @@ public final class LectorDNI: @unchecked Sendable {
             cuerpo.append("--\(limite)\r\nContent-Disposition: form-data; name=\"\(f.campo)\"; filename=\"foto\(i).\(ext)\"\r\n"
                           + "Content-Type: \(f.tipo)\r\n\r\n")
             cuerpo.append(f.datos)
+            cuerpo.append("\r\n")
+        }
+        if let esperado {
+            cuerpo.append("--\(limite)\r\nContent-Disposition: form-data; name=\"esperado\"\r\n"
+                          + "Content-Type: application/json; charset=utf-8\r\n\r\n")
+            let codificador = JSONEncoder()
+            codificador.outputFormatting = .sortedKeys
+            cuerpo.append(try codificador.encode(esperado))
             cuerpo.append("\r\n")
         }
         cuerpo.append("--\(limite)--\r\n")

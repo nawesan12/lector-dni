@@ -35,6 +35,16 @@ class PruebaLector < Minitest::Test
     ['name="frente"', 'name="dorso"', 'name="fotos"', "application/pdf"].each { |x| assert_includes p, x }
   end
 
+  def test_esperado_en_el_cuerpo
+    url, cola = falso(200, '{"ok":true,"comparacion":{"coincide":true,"campos":{"numero":"si"}}}')
+    l = LectorDni::Cliente.new(url).leer("x", esperado: { numero: "30123456", apellido: "Gómez" })
+    assert l.comparacion["coincide"]
+    p = cola.pop.force_encoding("UTF-8")
+    assert p.start_with?("POST /v1/leer ")
+    assert_includes p, "name=\"esperado\""
+    assert_includes p, '{"numero":"30123456","apellido":"Gómez"}'
+  end
+
   def test_error
     url, = falso(503, '{"codigo":"ocupado","mensaje":"Hay muchas lecturas en curso."}')
     e = assert_raises(LectorDni::Error) { LectorDni::Cliente.new(url).leer("x") }

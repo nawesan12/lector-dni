@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
     "/salud": {
@@ -38,7 +38,7 @@
           "lectura"
         ],
         "summary": "Leer un DNI",
-        "description": "Lee el DNI de una o más fotos (JPG, PNG, WebP, HEIC) o un PDF escaneado. Frente y dorso pueden\nir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos. Con `recortes=1`\ntambién devuelve la tarjeta enderezada de cada lado y la cara del frente.",
+        "description": "Lee el DNI de una o más fotos (JPG, PNG, WebP, HEIC) o un PDF escaneado. Frente y dorso pueden\nir en cualquier orden, o juntos en la misma foto o página. Hasta 4 archivos. Con `recortes=1`\ntambién devuelve la tarjeta enderezada de cada lado y la cara del frente. Con el campo `esperado`\ncompara lo leído con lo que declaró la persona y responde `comparacion`.",
         "operationId": "leer_v1_leer_post",
         "parameters": [
           {
@@ -168,6 +168,10 @@
                       "format": "binary"
                     },
                     "description": "Fotos o PDF en cualquier orden (el lector detecta el lado)."
+                  },
+                  "esperado": {
+                    "type": "string",
+                    "description": "JSON con lo que declaró la persona (numero, apellido, nombres, sexo, nacimiento, cuil) para compararlo."
                   }
                 }
               }
@@ -219,6 +223,36 @@
           "mensaje"
         ],
         "title": "Aviso"
+      },
+      "Comparacion": {
+        "properties": {
+          "coincide": {
+            "type": "boolean",
+            "title": "Coincide",
+            "description": "La lectura es confiable (alta o media) y todos los campos declarados dan «si»."
+          },
+          "campos": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "si",
+                "parcial",
+                "no",
+                "sin_leer"
+              ]
+            },
+            "type": "object",
+            "title": "Campos",
+            "description": "Por campo declarado: si (igual), parcial (uno contenido en el otro, o una letra de diferencia en un nombre largo), no, o sin_leer (el lector no lo leyó)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "coincide",
+          "campos"
+        ],
+        "title": "Comparacion",
+        "description": "Sólo si se pasa «esperado». Los nombres se comparan sin tildes, mayúsculas ni orden."
       },
       "Datos": {
         "properties": {
@@ -502,6 +536,17 @@
               }
             ],
             "description": "La tarjeta enderezada y la cara, si se pidieron."
+          },
+          "comparacion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Comparacion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lo leído contra lo declarado, si se pasó «esperado»."
           }
         },
         "type": "object",
@@ -690,6 +735,94 @@
         "title": "Verificaciones"
       },
       "PedidoBase64": {
+        "$defs": {
+          "Esperado": {
+            "additionalProperties": false,
+            "description": "Lo que declaró la persona (por ejemplo, en un formulario), para compararlo con lo leído.",
+            "properties": {
+              "numero": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "examples": [
+                  "30123456"
+                ],
+                "title": "Numero"
+              },
+              "apellido": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Apellido"
+              },
+              "nombres": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Nombres"
+              },
+              "sexo": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "M, F o X.",
+                "title": "Sexo"
+              },
+              "nacimiento": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "AAAA-MM-DD o DD/MM/AAAA.",
+                "title": "Nacimiento"
+              },
+              "cuil": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Con o sin guiones.",
+                "title": "Cuil"
+              }
+            },
+            "title": "Esperado",
+            "type": "object"
+          }
+        },
         "description": "Alternativa a multipart: las fotos en base64 (o data URL), cómodo desde mobile o serverless.",
         "properties": {
           "frente": {
@@ -736,6 +869,18 @@
             "description": "Devolver la tarjeta enderezada y la cara del frente.",
             "title": "Recortes",
             "type": "boolean"
+          },
+          "esperado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Esperado"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Lo que declaró la persona, para compararlo con lo leído."
           }
         },
         "title": "PedidoBase64",

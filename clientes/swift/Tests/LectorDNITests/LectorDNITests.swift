@@ -65,6 +65,17 @@ final class LectorDNITests: XCTestCase {
         XCTAssertTrue(cuerpo.contains(#"name="frente""#) && cuerpo.contains(#"name="dorso""#))
     }
 
+    func testEsperado() async throws {
+        Falso.respuesta = (200, #"{"ok":true,"comparacion":{"coincide":true,"campos":{"numero":"si"}}}"#)
+        let l = try await lector().leer(.frente(Data([1])), esperado: Esperado(numero: "30123456", apellido: "Gómez"))
+        XCTAssertEqual(l.comparacion?.coincide, true)
+        XCTAssertEqual(l.comparacion?.campos["numero"], "si")
+        XCTAssertEqual(Falso.ultimo?.url?.absoluteString, "http://lector.local/v1/leer")
+        let cuerpo = String(decoding: Falso.cuerpo, as: UTF8.self)
+        XCTAssertTrue(cuerpo.contains(#"name="esperado""#))
+        XCTAssertTrue(cuerpo.contains(#"{"apellido":"Gómez","numero":"30123456"}"#))
+    }
+
     func testError() async {
         Falso.respuesta = (401, #"{"codigo":"token_invalido","mensaje":"Falta el token o no es válido.","detail":"x"}"#)
         do {

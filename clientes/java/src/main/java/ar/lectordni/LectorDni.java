@@ -94,6 +94,16 @@ public final class LectorDni {
      * @param recortes devolver también la tarjeta enderezada y la cara ({@link Lectura#recortes})
      */
     public Lectura leer(List<Foto> fotos, boolean exhaustivo, boolean recortes) throws IOException, InterruptedException {
+        return leer(fotos, exhaustivo, recortes, null);
+    }
+
+    /**
+     * @param exhaustivo leer también el texto impreso del frente para cruzarlo (más lento)
+     * @param recortes devolver también la tarjeta enderezada y la cara ({@link Lectura#recortes})
+     * @param esperado lo que declaró la persona, para compararlo ({@link Lectura#comparacion}); puede ser null
+     */
+    public Lectura leer(List<Foto> fotos, boolean exhaustivo, boolean recortes, Esperado esperado)
+            throws IOException, InterruptedException {
         if (fotos.isEmpty()) throw new IllegalArgumentException("Mandá al menos una foto.");
         String limite = "----lectordni" + UUID.randomUUID();
         ByteArrayOutputStream cuerpo = new ByteArrayOutputStream();
@@ -102,6 +112,13 @@ public final class LectorDni {
                     + f.nombre.replace("\"", "") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n";
             cuerpo.write(cab.getBytes(StandardCharsets.UTF_8));
             cuerpo.write(f.datos);
+            cuerpo.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        if (esperado != null) {
+            String cab = "--" + limite + "\r\nContent-Disposition: form-data; name=\"esperado\"\r\n"
+                    + "Content-Type: application/json; charset=utf-8\r\n\r\n";
+            cuerpo.write(cab.getBytes(StandardCharsets.UTF_8));
+            cuerpo.write(JSON.writeValueAsBytes(esperado));
             cuerpo.write("\r\n".getBytes(StandardCharsets.UTF_8));
         }
         cuerpo.write(("--" + limite + "--\r\n").getBytes(StandardCharsets.UTF_8));

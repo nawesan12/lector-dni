@@ -21,7 +21,7 @@ public sealed class Lectura
     [JsonPropertyName("edad")] public int? Edad { get; set; }
     [JsonPropertyName("vencido")] public bool? Vencido { get; set; }
 
-    /// <summary>2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío.</summary>
+    /// <summary>2012 (código en el frente), 2009 (código en el dorso), nuevo (sin PDF417: QR en el dorso), desconocido o vacío.</summary>
     [JsonPropertyName("formato")] public string Formato { get; set; } = "";
 
     [JsonPropertyName("verificaciones")] public Verificaciones Verificaciones { get; set; } = new();
@@ -33,6 +33,9 @@ public sealed class Lectura
 
     /// <summary>Sólo si se pidieron: JPEG en data URL ("data:image/jpeg;base64,…"). Si no, null.</summary>
     [JsonPropertyName("recortes")] public Recortes? Recortes { get; set; }
+
+    /// <summary>Sólo si se pasó <see cref="Esperado"/>: lo leído contra lo declarado. Si no, null.</summary>
+    [JsonPropertyName("comparacion")] public Comparacion? Comparacion { get; set; }
 
     /// <summary>Confianza alta: dos fuentes independientes coinciden.</summary>
     [JsonIgnore] public bool EsConfiable => Confianza == "alta";
@@ -95,4 +98,25 @@ public sealed class Recortes
     [JsonPropertyName("dorso")] public string? Dorso { get; set; }
     /// <summary>La foto de la persona, recortada del frente (3:4).</summary>
     [JsonPropertyName("cara")] public string? Cara { get; set; }
+}
+
+/// <summary>Lo que declaró la persona, para compararlo con lo leído. Lo que queda en null no se compara.</summary>
+public sealed class Esperado
+{
+    [JsonPropertyName("numero")] public string? Numero { get; set; }
+    [JsonPropertyName("apellido")] public string? Apellido { get; set; }
+    [JsonPropertyName("nombres")] public string? Nombres { get; set; }
+    /// <summary>M, F o X.</summary>
+    [JsonPropertyName("sexo")] public string? Sexo { get; set; }
+    /// <summary>AAAA-MM-DD o DD/MM/AAAA.</summary>
+    [JsonPropertyName("nacimiento")] public string? Nacimiento { get; set; }
+    [JsonPropertyName("cuil")] public string? Cuil { get; set; }
+}
+
+/// <summary>Por campo declarado: "si", "parcial", "no" o "sin_leer".</summary>
+public sealed class Comparacion
+{
+    /// <summary>La lectura es confiable (alta o media) y todos los campos declarados dan "si".</summary>
+    [JsonPropertyName("coincide")] public bool Coincide { get; set; }
+    [JsonPropertyName("campos")] public Dictionary<string, string> Campos { get; set; } = new();
 }

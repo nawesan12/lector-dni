@@ -11,7 +11,7 @@ public struct Lectura: Decodable, Sendable {
     public let fuentes: [String: String]
     public let edad: Int?
     public let vencido: Bool?
-    /// 2012 (código en el frente), 2009 (código en el dorso), desconocido o vacío.
+    /// 2012 (código en el frente), 2009 (código en el dorso), nuevo (sin PDF417: QR en el dorso), desconocido o vacío.
     public let formato: String
     public let verificaciones: Verificaciones
     public let imagenes: [Imagen]
@@ -20,6 +20,8 @@ public struct Lectura: Decodable, Sendable {
     public let ms: Int
     /// Sólo si se pidieron (`recortes: true`).
     public let recortes: Recortes?
+    /// Sólo si se pasó `esperado`: lo leído contra lo declarado.
+    public let comparacion: Comparacion?
 
     /// Si la lectura trae el aviso (p. ej. `"fuentes_no_coinciden"`).
     public func tiene(_ codigo: String) -> Bool { avisos.contains { $0.codigo == codigo } }
@@ -38,10 +40,11 @@ public struct Lectura: Decodable, Sendable {
         avisos = try c.decodeIfPresent([Aviso].self, forKey: .avisos) ?? []
         ms = try c.decodeIfPresent(Int.self, forKey: .ms) ?? 0
         recortes = try c.decodeIfPresent(Recortes.self, forKey: .recortes)
+        comparacion = try c.decodeIfPresent(Comparacion.self, forKey: .comparacion)
     }
 
     private enum Claves: String, CodingKey {
-        case ok, confianza, datos, fuentes, edad, vencido, formato, verificaciones, imagenes, avisos, ms, recortes
+        case ok, confianza, datos, fuentes, edad, vencido, formato, verificaciones, imagenes, avisos, ms, recortes, comparacion
     }
 }
 
@@ -149,4 +152,30 @@ public struct Recortes: Decodable, Sendable {
         guard let dataURL, let coma = dataURL.firstIndex(of: ",") else { return nil }
         return Data(base64Encoded: String(dataURL[dataURL.index(after: coma)...]))
     }
+}
+
+/// Lo que declaró la persona, para compararlo con lo leído. Lo que queda en nil no se compara.
+public struct Esperado: Encodable, Sendable {
+    public var numero: String?
+    public var apellido: String?
+    public var nombres: String?
+    /// M, F o X.
+    public var sexo: String?
+    /// AAAA-MM-DD o DD/MM/AAAA.
+    public var nacimiento: String?
+    public var cuil: String?
+
+    public init(numero: String? = nil, apellido: String? = nil, nombres: String? = nil, sexo: String? = nil,
+                nacimiento: String? = nil, cuil: String? = nil) {
+        self.numero = numero; self.apellido = apellido; self.nombres = nombres
+        self.sexo = sexo; self.nacimiento = nacimiento; self.cuil = cuil
+    }
+}
+
+/// Lo leído contra lo declarado.
+public struct Comparacion: Decodable, Sendable {
+    /// La lectura es confiable (alta o media) y todos los campos declarados dan «si».
+    public let coincide: Bool
+    /// Por campo declarado: "si", "parcial", "no" o "sin_leer".
+    public let campos: [String: String]
 }

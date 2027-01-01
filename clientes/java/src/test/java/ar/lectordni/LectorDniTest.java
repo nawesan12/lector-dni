@@ -62,6 +62,16 @@ class LectorDniTest {
     }
 
     @Test
+    void esperadoVaEnElCuerpoSinNulos() throws Exception {
+        new LectorDni(url(), "secreto").leer(List.of(LectorDni.Foto.cualquiera(new byte[]{1})), false, false,
+                new Esperado().numero("30123456").apellido("Gomez"));
+        String v = visto.get();
+        assertTrue(v.startsWith("/v1/leer|"));
+        assertTrue(v.contains("name=\"esperado\""));
+        assertTrue(v.contains("{\"numero\":\"30123456\",\"apellido\":\"Gomez\"}"));
+    }
+
+    @Test
     void unErrorTraeElCodigo() {
         LectorDni.LectorDniException e = assertThrows(LectorDni.LectorDniException.class,
                 () -> new LectorDni(url(), "otro").leer(LectorDni.Foto.cualquiera(new byte[]{1})));

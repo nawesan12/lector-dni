@@ -28,6 +28,16 @@ public class Lectura {
     public int ms;
     /** Sólo si se pidieron: JPEG en data URL ("data:image/jpeg;base64,…"). Si no, null. */
     public Recortes recortes;
+    /** Sólo si se pasó un {@link Esperado}: lo leído contra lo declarado. Si no, null. */
+    public Comparacion comparacion;
+
+    /** Por campo declarado: "si", "parcial", "no" o "sin_leer". */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Comparacion {
+        /** La lectura es confiable (alta o media) y todos los campos declarados dan "si". */
+        public boolean coincide;
+        public Map<String, String> campos = new HashMap<>();
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Recortes {

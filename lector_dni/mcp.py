@@ -34,6 +34,13 @@ HERRAMIENTA = {
                       "description": "Rutas absolutas de las fotos (JPG, PNG, WebP, HEIC) o PDF."},
             "exhaustivo": {"type": "boolean", "default": False,
                            "description": "Leer también el texto impreso del frente para cruzarlo (más lento)."},
+            "esperado": {
+                "type": "object", "additionalProperties": False,
+                "description": "Lo que declaró la persona, para compararlo con lo leído (responde «comparacion»: "
+                               "si, parcial, no o sin_leer por campo, y «coincide»).",
+                "properties": {k: {"type": "string"} for k in ("numero", "apellido", "nombres", "sexo",
+                                                                "nacimiento", "cuil")},
+            },
         },
         "required": ["rutas"],
     },
@@ -60,7 +67,14 @@ def _leer(args: dict[str, Any]) -> dict:
             fotos.append(p.read_bytes())
         except OSError as e:
             return _texto(f"No se pudo abrir {r}: {e.strerror or e}.", error=True)
-    lectura = lector.leer(fotos, exhaustivo=bool(args.get("exhaustivo")))
+    from . import comparar
+    esperado = None
+    if args.get("esperado") is not None:
+        try:
+            esperado = comparar.validar(args["esperado"])
+        except comparar.EsperadoInvalido as e:
+            return _texto(str(e), error=True)
+    lectura = lector.leer(fotos, exhaustivo=bool(args.get("exhaustivo")), esperado=esperado)
     d = lectura.a_dict()
     d.pop("recortes", None)
     return {"content": [{"type": "text", "text": json.dumps(d, ensure_ascii=False)}],

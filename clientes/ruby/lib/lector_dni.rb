@@ -11,7 +11,7 @@ require "uri"
 #   l = lector.leer(frente: File.binread("frente.jpg"), dorso: File.binread("dorso.jpg"))
 #   puts l.datos.numero if l.ok?
 module LectorDni
-  VERSION = "0.4.0"
+  VERSION = "0.5.0"
   ORDEN = { "nula" => 0, "baja" => 1, "media" => 2, "alta" => 3 }.freeze
 
   # Error de la API. +codigo+ es estable (token_invalido, sin_fotos, foto_muy_pesada, ocupado…).
@@ -39,7 +39,7 @@ module LectorDni
   # Respuesta de POST /v1/leer. +crudo+ es el JSON (Hash) tal cual vino.
   class Lectura
     attr_reader :confianza, :datos, :fuentes, :edad, :vencido, :formato, :verificaciones, :imagenes, :avisos, :ms,
-                :crudo, :recortes
+                :crudo, :recortes, :comparacion
 
     def initialize(h)
       @crudo = h
@@ -55,6 +55,8 @@ module LectorDni
       @avisos = (h["avisos"] || []).map { |a| Aviso.new(a["codigo"], a["mensaje"]) }
       @ms = h["ms"].to_i
       @recortes = h["recortes"] # frente, dorso y cara como data URL JPEG (si se pidieron)
+      # Con esperado: {"coincide" => bool, "campos" => {campo => "si" | "parcial" | "no" | "sin_leer"}}
+      @comparacion = h["comparacion"]
     end
 
     def ok?
@@ -86,7 +88,9 @@ module LectorDni
     end
 
     # Fotos (bytes) en cualquier orden, o frente:/dorso:. JPG, PNG, WebP, HEIC o PDF.
-    def leer(*fotos, frente: nil, dorso: nil, exhaustivo: false, recortes: false)
+    # esperado: lo que declaró la persona ({numero:, apellido:, nombres:, sexo:, nacimiento:, cuil:}) para
+    # compararlo con lo leído; la respuesta trae comparacion.
+    def leer(*fotos, frente: nil, dorso: nil, exhaustivo: false, recortes: false, esperado: nil)
       partes = [["frente", frente], ["dorso", dorso]] + fotos.map { |f| ["fotos", f] }
       partes.reject! { |_, f| f.nil? }
       raise Error.new(0, "sin_fotos", "Mandá al menos una foto.") if partes.empty?
@@ -98,6 +102,11 @@ module LectorDni
         cuerpo << "--#{limite}\r\nContent-Disposition: form-data; name=\"#{campo}\"; filename=\"foto#{i}.#{ext}\"\r\n" \
                   "Content-Type: #{tipo}\r\n\r\n".b
         cuerpo << datos.b << "\r\n".b
+      end
+      if esperado
+        cuerpo << "--#{limite}\r\nContent-Disposition: form-data; name=\"esperado\"\r\n" \
+                  "Content-Type: application/json; charset=utf-8\r\n\r\n".b
+        cuerpo << JSON.generate(esperado).b << "\r\n".b
       end
       cuerpo << "--#{limite}--\r\n".b
 

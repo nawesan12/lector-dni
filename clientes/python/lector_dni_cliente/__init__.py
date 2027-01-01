@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Literal, Union
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __all__ = ["Lector", "Lectura", "Datos", "Verificaciones", "Imagen", "Aviso", "ErrorLector", "ORDEN_CONFIANZA"]
 
 Confianza = Literal["alta", "media", "baja", "nula"]
@@ -94,6 +94,7 @@ class Lectura:
     avisos: list = field(default_factory=list)
     ms: int = 0
     recortes: dict | None = None  # frente, dorso y cara como data URL JPEG (si se pidieron)
+    comparacion: dict | None = None  # {"coincide": bool, "campos": {campo: si|parcial|no|sin_leer}} (con esperado)
     crudo: dict = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
@@ -105,7 +106,8 @@ class Lectura:
             verificaciones=_armar(Verificaciones, d.get("verificaciones")),
             imagenes=[_armar(Imagen, i) for i in d.get("imagenes") or []],
             avisos=[_armar(Aviso, a) for a in d.get("avisos") or []],
-            ms=int(d.get("ms") or 0), recortes=d.get("recortes"), crudo=d,
+            ms=int(d.get("ms") or 0), recortes=d.get("recortes"),
+            comparacion=d.get("comparacion"), crudo=d,
         )
 
     def tiene(self, codigo: str) -> bool:
@@ -155,9 +157,11 @@ class Lector:
         self.url, self.token, self.espera = url.rstrip("/"), token or None, espera
 
     def leer(self, *fotos: Foto, frente: Foto | None = None, dorso: Foto | None = None,
-             exhaustivo: bool = False, recortes: bool = False) -> Lectura:
+             exhaustivo: bool = False, recortes: bool = False, esperado: dict | None = None) -> Lectura:
         """Fotos (bytes o rutas) en cualquier orden, o `frente=`/`dorso=`. JPG, PNG, WebP, HEIC o PDF.
-        `recortes=True` devuelve también la tarjeta enderezada y la cara (ver `recorte()`)."""
+        `recortes=True` devuelve también la tarjeta enderezada y la cara (ver `recorte()`).
+        `esperado`: lo que declaró la persona ({"numero": ..., "apellido": ..., "nombres": ..., "sexo": ...,
+        "nacimiento": ..., "cuil": ...}) para compararlo; la respuesta trae `comparacion`."""
         partes = [("frente", frente), ("dorso", dorso)] + [("fotos", f) for f in fotos]
         partes = [(c, _bytes(f)) for c, f in partes if f is not None]
         if not partes:
@@ -169,6 +173,10 @@ class Lector:
             cuerpo += (f'--{limite}\r\nContent-Disposition: form-data; name="{campo}"; filename="foto{i}.{ext}"\r\n'
                        f"Content-Type: {tipo}\r\n\r\n").encode()
             cuerpo += datos + b"\r\n"
+        if esperado is not None:
+            cuerpo += (f'--{limite}\r\nContent-Disposition: form-data; name="esperado"\r\n'
+                       f"Content-Type: application/json; charset=utf-8\r\n\r\n").encode()
+            cuerpo += json.dumps(esperado, ensure_ascii=False).encode() + b"\r\n"
         cuerpo += f"--{limite}--\r\n".encode()
         cabeceras = {"Content-Type": f"multipart/form-data; boundary={limite}", "Accept": "application/json",
                      "User-Agent": f"lector-dni-cliente-python/{__version__}"}

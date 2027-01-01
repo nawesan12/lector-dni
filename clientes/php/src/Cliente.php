@@ -25,9 +25,11 @@ final class Cliente
     /**
      * @param array<string|int, string> $fotos ['frente' => ruta, 'dorso' => ruta] o [ruta, ruta] (cualquier orden)
      * @param bool $recortes devolver también la tarjeta enderezada y la cara (JPEG en data URL)
+     * @param array<string, string|int>|null $esperado lo que declaró la persona (numero, apellido, nombres,
+     *        sexo, nacimiento, cuil) para compararlo con lo leído: la respuesta trae «comparacion»
      * @return array<string, mixed>
      */
-    public function leer(array $fotos, bool $exhaustivo = false, bool $recortes = false): array
+    public function leer(array $fotos, bool $exhaustivo = false, bool $recortes = false, ?array $esperado = null): array
     {
         if ($fotos === []) {
             throw new \InvalidArgumentException('Mandá al menos una foto.');
@@ -41,6 +43,9 @@ final class Cliente
             $campo = is_string($clave) ? $clave : 'fotos';
             // Varios archivos con el mismo campo: el índice evita que curl los pise.
             $campos[$campo === 'fotos' ? 'fotos[' . $i++ . ']' : $campo] = new \CURLFile($ruta, 'image/jpeg', basename($ruta));
+        }
+        if ($esperado !== null) {
+            $campos['esperado'] = json_encode($esperado, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         }
         $q = http_build_query(array_filter(['exhaustivo' => $exhaustivo ? 1 : null, 'recortes' => $recortes ? 1 : null]));
         return $this->pedir('/v1/leer' . ($q !== '' ? '?' . $q : ''), $campos);

@@ -6,11 +6,11 @@
  */
 import { execFile } from 'node:child_process';
 
-export function leerLocal(rutas, { binario = 'lector-dni', exhaustivo = false, espera = 60_000 } = {}) {
-	const args = [...rutas, ...(exhaustivo ? ['--exhaustivo'] : [])];
+export function leerLocal(rutas, { binario = 'lector-dni', exhaustivo = false, esperado, espera = 60_000 } = {}) {
+	const args = [...rutas, ...(exhaustivo ? ['--exhaustivo'] : []), ...(esperado ? ['--esperado', JSON.stringify(esperado)] : [])];
 	return new Promise((resolver, rechazar) => {
 		execFile(binario, args, { timeout: espera, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
-			// Sale con 1 cuando la lectura no es confiable: igual hay JSON.
+			// Sale con 1 cuando la lectura no es confiable (o no coincide con lo esperado): igual hay JSON.
 			if (err && err.code !== 1) return rechazar(new Error(stderr.trim() || err.message));
 			try {
 				resolver(JSON.parse(stdout));

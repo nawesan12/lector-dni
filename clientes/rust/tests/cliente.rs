@@ -1,4 +1,4 @@
-use lector_dni::{Confianza, Error, Foto, Lector};
+use lector_dni::{Confianza, Error, Esperado, Foto, Lector, Opciones};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -41,26 +41,66 @@ async fn lee() {
     assert!(l.tiene("reflejo") && !l.tiene("dni_vencido"));
     let pedido = h.await.unwrap();
     assert!(pedido.starts_with("POST /v1/leer?exhaustivo=1 "));
-    assert!(pedido.to_lowercase().contains("authorization: bearer secreto"));
+    assert!(pedido
+        .to_lowercase()
+        .contains("authorization: bearer secreto"));
     assert!(pedido.contains(r#"name="frente""#) && pedido.contains(r#"name="dorso""#));
 }
 
 #[tokio::test]
 async fn error_con_codigo() {
-    let (url, _) = falso(401, r#"{"codigo":"token_invalido","mensaje":"Falta el token o no es válido.","detail":"x"}"#).await;
-    match Lector::new(&url, None).leer(&[Foto::cualquiera(vec![1])]).await {
-        Err(Error::Api { estado: 401, codigo, .. }) => assert_eq!(codigo, "token_invalido"),
+    let (url, _) = falso(
+        401,
+        r#"{"codigo":"token_invalido","mensaje":"Falta el token o no es válido.","detail":"x"}"#,
+    )
+    .await;
+    match Lector::new(&url, None)
+        .leer(&[Foto::cualquiera(vec![1])])
+        .await
+    {
+        Err(Error::Api {
+            estado: 401,
+            codigo,
+            ..
+        }) => assert_eq!(codigo, "token_invalido"),
         otro => panic!("{otro:?}"),
     }
 }
 
 #[tokio::test]
 async fn sin_fotos() {
-    assert!(matches!(Lector::new("http://x", None).leer(&[]).await, Err(Error::Api { estado: 0, .. })));
+    assert!(matches!(
+        Lector::new("http://x", None).leer(&[]).await,
+        Err(Error::Api { estado: 0, .. })
+    ));
 }
 
 #[test]
 fn confianza_desconocida_es_nula() {
     let l: lector_dni::Lectura = serde_json::from_str(r#"{"confianza":"rarísima"}"#).unwrap();
     assert_eq!(l.confianza, Confianza::Nula);
+}
+
+#[tokio::test]
+async fn esperado_en_el_cuerpo() {
+    let (url, h) = falso(
+        200,
+        r#"{"ok":true,"comparacion":{"coincide":true,"campos":{"numero":"si"}}}"#,
+    )
+    .await;
+    let e = Esperado {
+        numero: Some("30123456".into()),
+        apellido: Some("Gómez".into()),
+        ..Default::default()
+    };
+    let l = Lector::new(&url, None)
+        .leer_y_comparar(&[Foto::frente(vec![1])], Opciones::default(), &e)
+        .await
+        .unwrap();
+    let c = l.comparacion.unwrap();
+    assert!(c.coincide && c.campos["numero"] == "si");
+    let pedido = h.await.unwrap();
+    assert!(pedido.starts_with("POST /v1/leer "));
+    assert!(pedido.contains(r#"name="esperado""#));
+    assert!(pedido.contains(r#"{"numero":"30123456","apellido":"Gómez"}"#));
 }

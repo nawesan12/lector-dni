@@ -49,3 +49,24 @@ func TestSinFotos(t *testing.T) {
 		t.Fatal("tendría que fallar sin fotos")
 	}
 }
+
+func TestEsperado(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.FormValue("esperado"); got != `{"numero":"30123456","apellido":"Gómez"}` || r.URL.RawQuery != "" {
+			t.Errorf("esperado %q, query %q", got, r.URL.RawQuery)
+		}
+		io.WriteString(w, `{"ok":true,"comparacion":{"coincide":true,"campos":{"numero":"si","apellido":"si"}}}`)
+	}))
+	defer srv.Close()
+	l, err := Nuevo(srv.URL, "").LeerCon(context.Background(),
+		Opciones{Esperado: &Esperado{Numero: "30123456", Apellido: "Gómez"}}, Foto{Datos: []byte{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Comparacion == nil || !l.Comparacion.Coincide || l.Comparacion.Campos["apellido"] != "si" {
+		t.Fatalf("comparación: %+v", l.Comparacion)
+	}
+}

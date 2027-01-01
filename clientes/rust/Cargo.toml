@@ -1,6 +1,6 @@
 [package]
 name = "lector-dni"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.75"
 description = "Cliente Rust del lector de DNI argentino (PDF417 + MRZ + OCR con Tesseract)."

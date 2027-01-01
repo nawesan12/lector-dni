@@ -55,6 +55,16 @@ class Pruebas(unittest.TestCase):
         for parte in ('name="frente"', 'name="dorso"', 'name="fotos"', "image/png", "application/pdf"):
             self.assertIn(parte, u["cuerpo"])
 
+    def test_esperado_en_el_cuerpo(self):
+        _Falso.respuesta = (200, {"ok": True, "comparacion": {"coincide": True, "campos": {"numero": "si"}}})
+        l = Lector(self.url).leer(b"x", esperado={"numero": "30123456", "apellido": "Gómez"})
+        self.assertTrue(l.comparacion["coincide"])
+        u = _Falso.ultimo
+        self.assertEqual(u["ruta"], "/v1/leer")
+        cuerpo = u["cuerpo"].encode("latin-1").decode()
+        self.assertIn('name="esperado"', cuerpo)
+        self.assertIn('{"numero": "30123456", "apellido": "Gómez"}', cuerpo)
+
     def test_error(self):
         _Falso.respuesta = (413, {"codigo": "foto_muy_pesada", "mensaje": "Cada foto puede pesar hasta 10 MB."})
         with self.assertRaises(ErrorLector) as e:
