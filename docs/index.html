@@ -193,6 +193,19 @@
   .empezar { padding-top: clamp(90px, 12vw, 150px); padding-bottom: 0; }
   .dos { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(28px, 5vw, 64px); align-items: center; }
   @media (max-width: 900px) { .dos { grid-template-columns: 1fr; } }
+  .camara { padding-top: clamp(90px, 12vw, 150px); padding-bottom: 0; }
+  .dos-inv { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+  @media (max-width: 900px) { .dos-inv { grid-template-columns: 1fr; } .dos-inv .telefono { order: 2; } }
+  .telefono { justify-self: center; width: min(360px, 100%); }
+  .tel-marco { padding: 11px; border-radius: 46px; background: linear-gradient(160deg, #1B3358, var(--noche) 55%);
+    box-shadow: 0 0 0 1px #2A4064 inset, 0 50px 90px -40px rgb(11 29 54 / .85), 0 0 0 8px rgb(116 172 223 / .12); }
+  .tel-marco lector-dni-camara, #cam-lugar { border-radius: 36px; }
+  #cam-lugar { aspect-ratio: 3 / 4; background: var(--noche); overflow: hidden; }
+  .tel-pie { font-size: 13.5px; color: var(--suave); text-align: center; margin: 14px 0 0; text-wrap: balance; }
+  .boton-cam { font: 700 16px var(--sans, inherit); border: 0; cursor: pointer; background: var(--noche); color: #fff;
+    border-radius: 999px; padding: 14px 22px; min-height: 48px; }
+  .boton-cam:hover { background: var(--noche-2); }
+  .boton-cam:focus-visible { outline: 3px solid var(--celeste); outline-offset: 3px; }
   .terminal { background: var(--noche); border-radius: 18px; padding: 18px 20px 22px; color: #DDE9F7; font: 14px/1.7 var(--mono); box-shadow: 0 40px 80px -40px rgb(11 29 54 / .8); position: relative; overflow: hidden; }
   .terminal .cab { display: flex; gap: 7px; margin-bottom: 14px; }
   .terminal .cab i { width: 11px; height: 11px; border-radius: 50%; background: #2A4064; }
@@ -291,6 +304,7 @@
   <nav aria-label="Secciones">
     <a href="#fuentes">Cómo lee</a>
     <a href="#empezar">Empezar</a>
+      <a href="#camara">Cámara</a>
     <a href="#referencia">API</a>
     <a href="#clientes">Clientes</a>
     <a class="gh" href="https://github.com/nawesan12/lector-dni">GitHub</a>
@@ -446,6 +460,33 @@
 
 <span class="p">$</span> curl -F frente=@frente.jpg -F dorso=@dorso.jpg localhost:8080/v1/leer
 { <span class="k">"ok"</span>: true, <span class="k">"confianza"</span>: <span class="s">"alta"</span>, <span class="k">"datos"</span>: { <span class="k">"numero"</span>: <span class="s">"30123456"</span>, … } }</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= Cámara ======================= -->
+  <section class="camara ancho" id="camara">
+    <div class="dos dos-inv">
+      <div class="telefono aparece" id="telefono">
+        <div class="tel-marco"><div id="cam-lugar"></div></div>
+        <p class="tel-pie" id="cam-pie">Demostración con una cámara simulada y la tarjeta de ejemplo.</p>
+      </div>
+      <div>
+        <div class="rotulo aparece">Sacar la foto</div>
+        <h2 class="titulo aparece">Bien desde la cámara.</h2>
+        <p class="bajada aparece">La mayoría de las lecturas fallidas son fotos movidas o con reflejo. <code>&lt;lector-dni-camara&gt;</code> lo avisa mientras la persona encuadra y saca la foto sola cuando está nítida y quieta.</p>
+        <ul class="puntos aparece">
+          <li><span><b>Revisa en el navegador.</b> Si falta el documento, si está movido, si hay reflejo o poca luz. Nada sale del dispositivo hasta que la app manda la foto.</span></li>
+          <li><span><b>Recortada al DNI.</b> Con un margen para los bordes, lista para <code>leer</code>.</span></li>
+          <li><span><b>En cualquier framework.</b> Es un componente web: React, Vue, Svelte o HTML solo. Sin cámara, ofrece elegir una foto.</span></li>
+        </ul>
+        <div class="codigo aparece"><pre><span class="k">import</span> <span class="s">'lector-dni/camara'</span>;
+
+<span class="c">&lt;lector-dni-camara lado="frente"&gt;&lt;/lector-dni-camara&gt;</span>
+
+camara.addEventListener(<span class="s">'captura'</span>, (e) =&gt;
+  lector.leer({ frente: e.detail.archivo }));</pre></div>
+        <button class="boton-cam aparece" id="cam-propia" type="button">Probar con tu cámara</button>
       </div>
     </div>
   </section>
@@ -612,7 +653,7 @@ l, err := c.Leer(ctx, lectordni.Foto{Campo: <span class="s">"frente"</span>, Dat
         <p>PHP 8.1+. En <code>composer.json</code>, el repo como fuente:</p>
         <div class="codigo"><pre>{
   <span class="k">"repositories"</span>: [{ <span class="k">"type"</span>: <span class="s">"vcs"</span>, <span class="k">"url"</span>: <span class="s">"https://github.com/nawesan12/lector-dni"</span> }],
-  <span class="k">"require"</span>: { <span class="k">"nawesan12/lector-dni"</span>: <span class="s">"^0.5"</span> }
+  <span class="k">"require"</span>: { <span class="k">"nawesan12/lector-dni"</span>: <span class="s">"^0.6"</span> }
 }</pre></div>
         <div class="codigo"><pre>$lector = <span class="k">new</span> LectorDni\Cliente(<span class="s">'https://lector.tuapp.com'</span>, $token);
 $l = $lector-&gt;leer([<span class="s">'frente'</span> =&gt; <span class="s">'frente.jpg'</span>, <span class="s">'dorso'</span> =&gt; <span class="s">'dorso.jpg'</span>]);
@@ -629,14 +670,14 @@ $l = $lector-&gt;leer([<span class="s">'frente'</span> =&gt; <span class="s">'fr
       <div class="panel" role="tabpanel" id="l-java" aria-labelledby="p-java" hidden>
         <p>Java 11+, Kotlin y Android, desde JitPack.</p>
         <div class="codigo"><pre>repositories { maven(<span class="s">"https://jitpack.io"</span>) }
-dependencies { implementation(<span class="s">"com.github.nawesan12:lector-dni:v0.5.0"</span>) }</pre></div>
+dependencies { implementation(<span class="s">"com.github.nawesan12:lector-dni:v0.6.0"</span>) }</pre></div>
         <div class="codigo"><pre>LectorDni lector = <span class="k">new</span> LectorDni(<span class="s">"https://lector.tuapp.com"</span>, token);
 Lectura l = lector.leer(LectorDni.Foto.frente(frente), LectorDni.Foto.dorso(dorso));
 <span class="k">if</span> (l.ok) System.out.println(l.datos.numero);</pre></div>
       </div>
       <div class="panel" role="tabpanel" id="l-swift" aria-labelledby="p-swift" hidden>
         <p>iOS 15+, macOS 12+ y Linux. En Xcode: File › Add Package Dependencies… con la URL del repo.</p>
-        <div class="codigo"><pre>.package(url: <span class="s">"https://github.com/nawesan12/lector-dni"</span>, from: <span class="s">"0.5.0"</span>)</pre></div>
+        <div class="codigo"><pre>.package(url: <span class="s">"https://github.com/nawesan12/lector-dni"</span>, from: <span class="s">"0.6.0"</span>)</pre></div>
         <div class="codigo"><pre><span class="k">import</span> LectorDNI
 
 <span class="k">let</span> lector = LectorDNI(url: URL(string: <span class="s">"https://lector.tuapp.com"</span>)!, token: token)
@@ -645,7 +686,7 @@ Lectura l = lector.leer(LectorDni.Foto.frente(frente), LectorDni.Foto.dorso(dors
       </div>
       <div class="panel" role="tabpanel" id="l-rust" aria-labelledby="p-rust" hidden>
         <div class="codigo"><pre>[dependencies]
-lector-dni = { git = <span class="s">"https://github.com/nawesan12/lector-dni"</span>, tag = <span class="s">"v0.5.0"</span> }</pre></div>
+lector-dni = { git = <span class="s">"https://github.com/nawesan12/lector-dni"</span>, tag = <span class="s">"v0.6.0"</span> }</pre></div>
         <div class="codigo"><pre><span class="k">let</span> lector = Lector::new(<span class="s">"https://lector.tuapp.com"</span>, Some(&amp;token));
 <span class="k">let</span> l = lector.leer(&amp;[Foto::frente(frente), Foto::dorso(dorso)]).<span class="k">await</span>?;
 <span class="k">if</span> l.ok { println!(<span class="s">"{}"</span>, l.datos.numero); }</pre></div>
@@ -653,7 +694,7 @@ lector-dni = { git = <span class="s">"https://github.com/nawesan12/lector-dni"</
       <div class="panel" role="tabpanel" id="l-rb" aria-labelledby="p-rb" hidden>
         <p>Ruby 2.6+, sin dependencias.</p>
         <div class="codigo"><pre>gem <span class="s">"lector_dni"</span>, git: <span class="s">"https://github.com/nawesan12/lector-dni"</span>,
-                  glob: <span class="s">"clientes/ruby/*.gemspec"</span>, tag: <span class="s">"v0.5.0"</span></pre></div>
+                  glob: <span class="s">"clientes/ruby/*.gemspec"</span>, tag: <span class="s">"v0.6.0"</span></pre></div>
         <div class="codigo"><pre>lector = LectorDni::Cliente.new(<span class="s">"https://lector.tuapp.com"</span>, token: token)
 l = lector.leer(frente: File.binread(<span class="s">"frente.jpg"</span>), dorso: File.binread(<span class="s">"dorso.jpg"</span>))
 puts l.datos.numero <span class="k">if</span> l.ok?</pre></div>
@@ -850,6 +891,86 @@ if (location.search.includes('og=1')) document.documentElement.classList.add('og
   // Firma del pie.
   gsap.fromTo('footer .grande', { xPercent: -8 }, { xPercent: 4, ease: 'none', scrollTrigger: { trigger: 'footer', start: 'top bottom', end: 'bottom bottom', scrub: true } });
 })();
+</script>
+<script type="module">
+// Demostración de <lector-dni-camara>: una cámara simulada (un canvas) con la tarjeta de ejemplo que
+// entra movida, queda desenfocada, pasa un reflejo y se queda quieta. La foto sale sola.
+import { marco } from './js/camara.js';
+const lugar = document.getElementById('cam-lugar');
+const pie = document.getElementById('cam-pie');
+const boton = document.getElementById('cam-propia');
+const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const W = 720, H = 960;
+const lienzo = Object.assign(document.createElement('canvas'), { width: W, height: H });
+const ctx = lienzo.getContext('2d');
+const tarjeta = new Image();
+tarjeta.src = 'img/tarjeta-frente.webp';
+// La mesa: madera oscura, pintada una vez.
+const mesa = Object.assign(document.createElement('canvas'), { width: W, height: H });
+{
+  const m = mesa.getContext('2d');
+  const g = m.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#5B3F2A'); g.addColorStop(1, '#3A2718');
+  m.fillStyle = g; m.fillRect(0, 0, W, H);
+  for (let i = 0; i < 90; i++) { m.strokeStyle = `rgba(${i % 2 ? 20 : 120},${i % 2 ? 10 : 80},0,${0.05 + (i % 7) / 90})`; m.lineWidth = 1 + (i % 4);
+    m.beginPath(); const y = (i / 90) * H; m.moveTo(0, y); m.bezierCurveTo(W * .3, y + 18, W * .7, y - 14, W, y + 8); m.stroke(); }
+}
+const destino = marco(W, H, 0.78);
+let t0 = performance.now(), vivo = true, propia = false;
+const suave = (x) => x * x * (3 - 2 * x);
+function dibujar(ahora) {
+  if (!vivo) return;
+  const t = ((ahora - t0) / 1000);
+  ctx.filter = 'none';
+  ctx.drawImage(mesa, 0, 0);
+  let dx = 0, dy = 0, giro = 0, escala = 1, borroso = 0, reflejo = 0;
+  if (t < 1) { const f = suave(t); dx = (1 - f) * 380; dy = (1 - f) * 900; giro = -(1 - f) * 0.35; borroso = (1 - f) * 10 + 2; }
+  else if (t < 2.3) { escala = 1.08 + Math.sin(t * 3) * 0.02; borroso = 7; dx = Math.sin(t * 2.2) * 2; }
+  else if (t < 3.5) { reflejo = Math.sin(((t - 2.3) / 1.2) * Math.PI); dx = Math.sin(t * 5) * 1.5; }
+  else { const f = Math.max(0, 1 - (t - 3.5) / 0.6); dx = Math.sin(t * 9) * 3 * f; dy = Math.cos(t * 7) * 2 * f; }
+  if (tarjeta.complete && tarjeta.naturalWidth) {
+    ctx.save();
+    ctx.translate(destino.x + destino.w / 2 + dx, destino.y + destino.h / 2 + dy);
+    ctx.rotate(giro); ctx.scale(escala, escala);
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 14;
+    if (borroso) ctx.filter = `blur(${borroso}px)`;
+    ctx.drawImage(tarjeta, -destino.w / 2, -destino.h / 2, destino.w, destino.h);
+    ctx.restore();
+  }
+  if (reflejo > 0.05) {
+    ctx.filter = 'none';
+    const x = destino.x + destino.w * (0.2 + 0.6 * reflejo), y = destino.y + destino.h * 0.45;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, destino.w * 0.32);
+    g.addColorStop(0, `rgba(255,255,255,${0.98 * reflejo})`); g.addColorStop(0.45, `rgba(255,255,255,${0.9 * reflejo})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  requestAnimationFrame(dibujar);
+}
+let cam;
+function montar() {
+  cam = document.createElement('lector-dni-camara');
+  cam.setAttribute('lado', 'frente');
+  cam.flujo = lienzo.captureStream(30);
+  cam.addEventListener('estado', (e) => {
+    if (e.detail.codigo === 'listo' && !propia) setTimeout(() => { if (!propia) { t0 = performance.now(); cam.otra(); } }, 2600);
+  });
+  lugar.replaceWith(cam);
+  cam.id = 'cam-lugar';
+}
+function empezar() { t0 = performance.now(); requestAnimationFrame(dibujar); if (!cam) montar(); }
+if (!lienzo.captureStream) { pie.textContent = 'Tu navegador no puede mostrar la demostración.'; }
+else if (quieto) {
+  const b = Object.assign(document.createElement('button'), { className: 'boton-cam', type: 'button', textContent: 'Ver la demostración' });
+  b.style.margin = '40% auto 0'; b.style.display = 'flex';
+  lugar.append(b); b.onclick = () => { b.remove(); empezar(); };
+} else {
+  new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); empezar(); } }, { rootMargin: '200px' }).observe(lugar);
+}
+boton.onclick = () => {
+  propia = !propia;
+  if (!cam) montar();
+  if (propia) { vivo = false; cam.flujo = null; cam.iniciar(); boton.textContent = 'Volver a la demostración'; pie.textContent = 'Tu cámara: la foto no sale de este navegador.'; }
+  else { cam.detener(); cam.flujo = lienzo.captureStream(30); vivo = true; empezar(); cam.iniciar(); boton.textContent = 'Probar con tu cámara'; pie.textContent = 'Demostración con una cámara simulada y la tarjeta de ejemplo.'; }
+};
 </script>
 </body>
 </html>

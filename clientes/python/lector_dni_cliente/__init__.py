@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Literal, Union
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __all__ = ["Lector", "Lectura", "Datos", "Verificaciones", "Imagen", "Aviso", "ErrorLector", "ORDEN_CONFIANZA"]
 
 Confianza = Literal["alta", "media", "baja", "nula"]

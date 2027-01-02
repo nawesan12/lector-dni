@@ -3,6 +3,15 @@
 El formato de la respuesta sólo suma campos entre versiones: lo que ya existe no cambia de nombre ni
 de tipo. Los clientes ignoran los campos que no conocen.
 
+## 0.6.0
+
+- **`<lector-dni-camara>`** (`import 'lector-dni/camara'`): componente web para sacar la foto del DNI. Marco con
+  la forma del documento; revisa cada cuadro en el navegador (sin documento, movida, reflejo, poca luz, en
+  movimiento) y saca la foto sola cuando está nítida y quieta, recortada al DNI. Sin cámara, ofrece elegir una
+  foto. También `analizar()` y `revisarFoto()` para usar las mismas revisiones por separado.
+- La documentación tiene una demostración del componente con una cámara simulada, y se puede probar con la
+  cámara propia.
+
 ## 0.5.0
 
 - **Comparar con lo que declaró la persona**: el campo `esperado` (`numero`, `apellido`, `nombres`, `sexo`,

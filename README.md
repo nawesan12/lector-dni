@@ -186,11 +186,11 @@ Clientes oficiales de la API, con tipos, el `codigo` de los errores y pruebas en
 |---|---|---|
 | JavaScript / TypeScript | [`clientes/js`](clientes/js) | copiá `clientes/js/src` (sin dependencias) |
 | C# / .NET 8 y .NET Standard 2.0 | [`clientes/dotnet`](clientes/dotnet) | `dotnet add reference clientes/dotnet/LectorDni` |
-| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.5.0` |
+| Java 11+ / Kotlin | [`clientes/java`](clientes/java) | JitPack: repo `https://jitpack.io` + `com.github.nawesan12:lector-dni:v0.6.0` |
 | Go | [`clientes/go`](clientes/go) | `go get github.com/nawesan12/lector-dni/clientes/go` |
 | PHP 8.1+ | [`clientes/php`](clientes/php) | Composer con el repo como `vcs` |
 | Swift (iOS 15+, macOS, Linux) | [`clientes/swift`](clientes/swift) | Swift Package Manager: `https://github.com/nawesan12/lector-dni` |
-| Rust | [`clientes/rust`](clientes/rust) | `lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.5.0" }` |
+| Rust | [`clientes/rust`](clientes/rust) | `lector-dni = { git = "https://github.com/nawesan12/lector-dni", tag = "v0.6.0" }` |
 | Python (sólo la API, sin OpenCV) | [`clientes/python`](clientes/python) | `pip install "git+https://github.com/nawesan12/lector-dni#subdirectory=clientes/python"` |
 | Ruby 2.6+ | [`clientes/ruby`](clientes/ruby) | Bundler: `git:` el repo + `glob: "clientes/ruby/*.gemspec"` |
 
@@ -207,6 +207,21 @@ if (l.ok) console.log(l.datos.numero, l.datos.cuil);
 import { leerLocal } from 'lector-dni/local';
 const l2 = await leerLocal(['frente.jpg', 'dorso.jpg']);
 ```
+
+**Sacar la foto con la cámara** (navegador): `<lector-dni-camara>` muestra un marco con la forma del DNI,
+avisa si falta el documento, si está movido, si hay reflejo o poca luz, y saca la foto sola cuando está nítida
+y quieta. La entrega recortada al DNI, como JPEG. Todo pasa en el navegador. Sin cámara (o sin permiso),
+ofrece elegir una foto. Demostración en la [documentación](https://nawesan12.github.io/lector-dni/#camara).
+
+```js
+import 'lector-dni/camara';
+// <lector-dni-camara lado="frente"></lector-dni-camara>
+camara.addEventListener('captura', (e) => lector.leer({ frente: e.detail.archivo }));
+```
+
+Atributos `lado` (`frente` o `dorso`), `automatico="no"` (sólo con el botón) y `umbral-nitidez`. Eventos
+`captura`, `estado` y `error` (`inseguro`, `sin_camara`, `sin_permiso`, `camara`). Los textos se cambian en
+`camara.textos`. `revisarFoto(archivo)` aplica las mismas revisiones a una foto ya elegida.
 
 **C# / .NET**:
 

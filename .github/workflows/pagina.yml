@@ -4,7 +4,7 @@ name: pagina
 on:
   push:
     branches: [main]
-    paths: ["docs/**", ".github/workflows/pagina.yml"]
+    paths: ["docs/**", "clientes/js/src/camara.js", ".github/workflows/pagina.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
+      # El componente de cámara de la demostración sale del cliente JS, sin copia en docs/.
+      - run: mkdir -p docs/js && cp clientes/js/src/camara.js docs/js/camara.js
       - uses: actions/upload-pages-artifact@v4
         with:
           path: docs

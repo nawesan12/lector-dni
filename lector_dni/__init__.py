@@ -1,6 +1,6 @@
 """Lector de DNI argentino: PDF417 + MRZ (Tesseract) + texto del frente."""
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 from .lector import Lectura, leer  # noqa: E402
 

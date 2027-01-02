@@ -25,3 +25,4 @@ Cargo.lock
 # La documentación: sólo la tarjeta de ejemplo inventada (nunca fotos reales).
 !docs/img/
 !docs/img/*
+docs/js/

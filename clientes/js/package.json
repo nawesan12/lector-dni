@@ -1,15 +1,39 @@
 {
   "name": "lector-dni",
-  "version": "0.5.0",
-  "description": "Cliente JS/TS del lector de DNI argentino (PDF417 + MRZ + OCR). Navegador, Node, Bun y Deno.",
+  "version": "0.6.0",
+  "description": "Cliente JS/TS del lector de DNI argentino (PDF417 + MRZ + OCR) y componente de cámara que guía la foto. Navegador, Node, Bun y Deno.",
   "type": "module",
   "exports": {
-    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" },
-    "./local": { "types": "./src/local.d.ts", "default": "./src/local.js" }
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./local": {
+      "types": "./src/local.d.ts",
+      "default": "./src/local.js"
+    },
+    "./camara": {
+      "types": "./src/camara.d.ts",
+      "default": "./src/camara.js"
+    }
   },
-  "files": ["src"],
-  "engines": { "node": ">=18" },
-  "scripts": { "test": "node --test test/*.test.js" },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "license": "MIT",
-  "keywords": ["dni", "argentina", "ocr", "pdf417", "mrz", "tesseract", "kyc"]
+  "keywords": [
+    "dni",
+    "argentina",
+    "ocr",
+    "pdf417",
+    "mrz",
+    "tesseract",
+    "kyc"
+  ]
 }
